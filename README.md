@@ -106,7 +106,7 @@ Google holiday calendar and Traffy Fondue are all public.
 | Vehicle detection (YOLO) | Works; full run should be on Colab GPU |
 | Scrapers (`weather`, `holidays`, `source3` = Traffy Fondue) | Stubs |
 | Features (`build_features`) | Adds only `hour` / `weekday`; no camera or weather join yet |
-| Dashboard | Skeleton only |
+| Dashboard | 5 pages on mock data; switches to real data automatically ([dashboard/README.md](dashboard/README.md)) |
 
 `pipeline.flow` has not been run end to end on the full dataset yet (the YOLO
 step on CPU is slow for 61k images), and its output has no rain columns yet. Details and TODO:

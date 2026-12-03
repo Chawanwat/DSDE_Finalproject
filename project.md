@@ -43,7 +43,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Weather | `scrape/weather.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
 | Holidays | `scrape/holidays.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
 | Source 3 | `scrape/source3.py` | ❌ แผน: Traffy Fondue (ดูข้อ 5) |
-| Dashboard | `dashboard/app.py` | ❌ มีแค่ metric + กราฟรายชั่วโมง |
+| Dashboard | `dashboard/` (ดู `dashboard/README.md`) | 🧪 ครบ 5 หน้า รันบน mock data · สลับเป็นข้อมูลจริงเองเมื่อมีไฟล์ตาม schema |
 | Kafka | `stream/kafka_io.py` | ✅ smoke test ผ่านใน Docker · ⚪ ยังไม่ได้ตัดสินใจว่าจะใช้ทำอะไร |
 
 ## 4. ผลการ check code และการแก้ bug (2026-11-24)
@@ -89,7 +89,8 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 - [ ] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [ ] `source3.py`: Traffy Fondue flood reports
 - [ ] Notebook วิเคราะห์ rain sensitivity
-- [ ] Dashboard: แผนที่กล้อง, heatmap weekday × hour, timeline ฝน vs รถ, sensitivity map
+- [x] Dashboard mock (2026-12-03): แผนที่ sensitivity, heatmap, timeline ฝน vs รถ, flood hotspots
+- [ ] Dashboard: ต่อข้อมูลจริง (ต้องมี `traffic_features`, `camera_sensitivity`, `flood_reports` ตาม `schemas.py`)
 - [ ] ตัดสินใจเรื่อง Kafka (replay stream หรือเก็บไว้เป็น infra)
 - [ ] Deliverables: architecture diagram, slides PDF, วิดีโอ 15 นาที (YouTube unlisted), Drive folder (anyone-with-link), โพสต์ Discord `#project-showroom`
 

@@ -1,0 +1,27 @@
+# Streamlit settings for the dashboard (read from the project root, where
+# `streamlit run dashboard/app.py` is started). Light, minimal, one accent colour.
+
+[theme]
+base = "light"
+primaryColor = "#2563eb"             # the single accent colour (keep in sync with core/ui.py ACCENT)
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f6f8"
+textColor = "#1f2933"
+borderColor = "#e3e6ea"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+headingFontSizes = ["1.9rem", "1.35rem", "1.1rem", "1rem", "0.95rem", "0.9rem"]
+metricValueFontSize = "1.6rem"
+chartCategoricalColors = ["#2563eb", "#64748b", "#93c5fd", "#cbd5e1", "#1e3a8a"]
+
+[theme.sidebar]
+backgroundColor = "#f7f8fa"
+
+[client]
+toolbarMode = "minimal"
+# Generic messages in the browser; tracebacks and file paths only go to the server log
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false

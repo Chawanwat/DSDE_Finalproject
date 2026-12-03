@@ -34,3 +34,11 @@ logs/
 
 # Docker / Prefect runtime state
 .prefect/
+
+# Streamlit secrets (never commit)
+.streamlit/secrets.toml
+
+# Two-agent dev loop (local only)
+.tmp_agent/
+docs/DEVELOPMENT_MEMORY.md
+docs/reviews/

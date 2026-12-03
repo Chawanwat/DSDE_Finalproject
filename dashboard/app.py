@@ -1,28 +1,23 @@
 """Streamlit BI dashboard — entry point and page navigation.
 
 Run:  streamlit run dashboard/app.py      (or: docker compose up -d dashboard)
-Each page lives in dashboard/pages/; shared code in dashboard/core/.
-See dashboard/README.md for who owns which page and the data each one needs.
+Each page lives in dashboard/views/ (not pages/: see dashboard/README.md); shared
+code in dashboard/core/.
+See dashboard/README.md for the pages and the data each one needs.
 """
 import streamlit as st
 from core.data import load_all
 from core.ui import sidebar_filters
 
-st.set_page_config(page_title="ฝนตกแล้วรถติดจริงไหม? · Bangkok CCTV", page_icon="🌧️",
-                   layout="wide")
+st.set_page_config(page_title="Rain and traffic · Bangkok CCTV",
+                   page_icon=":material/rainy:", layout="wide")
+
+nav = st.navigation([
+    st.Page("views/overview.py", title="Overview", icon=":material/dashboard:", default=True),
+    st.Page("views/rain_impact.py", title="Rain impact", icon=":material/rainy:"),
+    st.Page("views/explorer.py", title="Image explorer", icon=":material/photo_library:"),
+])
 
 data = load_all()
 sidebar_filters(data["features"], data["cameras"])
-
-nav = st.navigation({
-    "Story": [
-        st.Page("pages/overview.py", title="Overview", icon="🏠", default=True),
-        st.Page("pages/rain_vs_traffic.py", title="Rain vs Traffic", icon="🌧️"),
-        st.Page("pages/sensitivity_map.py", title="Rain Sensitivity Map", icon="🗺️"),
-    ],
-    "Context": [
-        st.Page("pages/traffic_patterns.py", title="Traffic Patterns", icon="🚗"),
-        st.Page("pages/flood_hotspots.py", title="Flood Hotspots", icon="🌊"),
-    ],
-})
 nav.run()

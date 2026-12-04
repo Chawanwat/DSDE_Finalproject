@@ -62,3 +62,10 @@ def test_missing_temperature_fails_loudly():
                                            (400, False), (404, False)])
 def test_only_rate_limits_and_server_errors_are_retried(status, retry):
     assert weather.is_retryable(status) is retry
+
+
+def test_response_in_another_timezone_fails_loudly():
+    cams, raw = _fake(1)
+    raw[0]["utc_offset_seconds"] = 0  # e.g. timezone parameter ignored -> GMT
+    with pytest.raises(ValueError, match="expected Asia/Bangkok"):
+        weather.parse(cams, raw)

@@ -41,7 +41,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Quality | `clean/quality_checks.py` | ✅ รันกับภาพจริงครบ 61k แล้ว (39 วินาที, parallel): usable 60,168 · blurry 546 · frozen 624 · dark 0 |
 | Detection | `detect/vehicle_detection.py` | ✅ รันครบแล้ว 2026-12-04: `detections.parquet` 60,168 แถว 100 กล้อง, yolo26s + rider proxy (recall มอไซค์กลางวัน 0.83 จาก 0.04 ของ yolov8n), รันจริง 0.114 วิ/ภาพ (Mac M4 CPU) → ~1.9 ชม.; checkpoint รายกล้อง, `--shard`/`--merge` แบ่งเครื่องได้ (ดู `src/bkk_cctv/detect/README.md`) |
 | Data prep | `analysis/data_prep.py` | ✅ `data/interim/prep_flags.parquet` (flag กลางคืน / ชั่วโมงภาพไม่ครบ / dusk / กล้องค้าง / outlier) → `in_analysis` 51,398 ภาพ + `reports/data_prep/summary.md` + รูป `reports/figures/03–05` |
-| Features | `analysis/build_features.py` | ❌ ยังไม่ join กล้อง/ฝน/วันหยุด |
+| Features | `analysis/build_features.py` | ✅ (PR #2) join ผลตรวจจับ + ฝนรายชั่วโมง (`rain_phase`) + วันหยุด + prep flags → `traffic_features.parquet` (ต้องมี weather/holidays parquet ก่อน); error ถ้า join ฝนพังหรือ prep_flags เก่า |
 | Weather | `scrape/weather.py` | ✅ Open-Meteo archive → `data/external/weather.parquet` 16,800 แถว (100 กล้อง × 168 ชม.) ตกอยู่ใน grid ~9 ช่อง; ฝนเฉลี่ยต่อวัน 2.4–21.1 mm (หนักสุด 29 ส.ค.) |
 | Holidays | `scrape/holidays.py` | ✅ Google Calendar iCal (256 วันหยุดราชการ 2021–2031) → `holidays.parquet` 0 แถว: ไม่มีวันหยุดใน 25–31 ส.ค. |
 | Source 3 | `scrape/osm_roads.py` | ✅ OpenStreetMap (Overpass) → ถนนที่แต่ละกล้องมอง `data/reference/camera_roads.csv` (100/100 กล้อง) |
@@ -125,5 +125,9 @@ docker compose --profile data up dataset              # ดาวน์โหล
 docker compose run --rm app pytest
 python -m bkk_cctv.ingest.build_manifest
 python -m bkk_cctv.clean.quality_checks               # ~40 วินาทีสำหรับ 61k ภาพ
+python -m bkk_cctv.detect.vehicle_detection           # ~1.9 ชม. (Mac M4 CPU)
+python -m bkk_cctv.analysis.data_prep                 # หลัง detection ทุกครั้ง
+python -m bkk_cctv.scrape.weather && python -m bkk_cctv.scrape.holidays   # ต้องใช้เน็ต
+python -m bkk_cctv.analysis.build_features
 docker compose --profile pipeline up pipeline
 ```

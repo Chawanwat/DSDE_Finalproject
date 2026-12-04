@@ -22,6 +22,7 @@ import pandas as pd
 
 from bkk_cctv.config import ROOT, load_config
 from bkk_cctv.log import get_logger
+from bkk_cctv.schemas import PREP_FLAG_COLS, PREP_FLAGS, check_columns
 
 log = get_logger("data_prep")
 
@@ -33,9 +34,7 @@ OUTLIER_Z = 8.0
 GAP_MIN = 20                            # a within-day gap longer than this is a real gap
 TZ = "Asia/Bangkok"
 SHORT_DAY_SHARE = 0.5                   # camera-day with < half the median in_analysis images
-FLAG_COLS = ["is_night", "is_dusk", "hour_complete", "camera_low_quality",
-             "count_outlier", "in_analysis"]
-PREP_FLAGS = ["path", "camera_id", "captured_at", "slot", *FLAG_COLS]
+FLAG_COLS = PREP_FLAG_COLS
 REMOVAL_ORDER = [("unreadable", "~readable"), ("too_dark", "too_dark"),
                  ("too_blurry", "too_blurry"), ("frozen", "is_duplicate")]
 ACCENT, GREY, LIGHT = "#2563eb", "#9ca3af", "#dbeafe"
@@ -410,6 +409,7 @@ def main() -> pd.DataFrame:
     quality = pd.read_parquet(p["interim"] / "quality.parquet")
     detections = pd.read_parquet(p["processed"] / "detections.parquet")
     flags = build_flags(quality, detections)
+    check_columns(flags, PREP_FLAGS, "prep_flags")
     flags.to_parquet(p["interim"] / "prep_flags.parquet", index=False)
 
     rep = ROOT / "reports" / "data_prep"

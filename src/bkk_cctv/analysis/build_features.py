@@ -28,13 +28,24 @@ import pandas as pd
 
 from bkk_cctv.config import load_config
 from bkk_cctv.log import get_logger
-from bkk_cctv.schemas import DASHBOARD_FEATURES, DETECTIONS, HOLIDAYS, WEATHER, check_columns
+from bkk_cctv.schemas import (
+    DASHBOARD_FEATURES,
+    DETECTIONS,
+    HOLIDAYS,
+    PREP_FLAGS,
+    WEATHER,
+    check_columns,
+)
 
 log = get_logger("pipeline")
 
 RAIN_THRESHOLD_MM = 0.5  # an hour with at least this much rain counts as raining
 PHASE_WINDOW_H = 2       # "before" / "after" = within this many hours of a rainy hour
 TZ = "Asia/Bangkok"
+# A few images without a weather row are filled as 0 mm / dry. More than this share
+# (or a camera with no weather at all) means the join failed (wrong week, id format,
+# camera missing from cctv_info): raise instead of filling the dry baseline with them.
+MAX_MISSING_WEATHER = 0.01
 
 EXTRAS = ["is_holiday", "temperature_c", "cloud_cover_pct", "rain_prev_1h_mm", "rain_prev_3h_mm"]
 OUTPUT = DASHBOARD_FEATURES + EXTRAS
@@ -91,20 +102,32 @@ def hourly_rain(weather: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_prep_flags(features: pd.DataFrame, flags: pd.DataFrame) -> pd.DataFrame:
-    """Attach data_prep's bool flags by path (1:1), keeping every feature row."""
+    """Attach data_prep's bool flags by path (1:1), keeping every feature row.
+
+    The flags must cover exactly the feature paths: a stale prep_flags (older than
+    detections) would leave NaN in the bool columns, and `df[df.in_analysis]` fails.
+    `slot` is dropped (it is captured_at floored to 10 min, derivable)."""
+    check_columns(flags, PREP_FLAGS, "prep_flags")
     cols = [c for c in flags.columns if c not in ("camera_id", "captured_at", "slot")]
     out = features.merge(flags[cols], on="path", how="left", validate="1:1")
     added = [c for c in cols if c != "path"]
-    n_missing = int(out[added[0]].isna().sum()) if added else 0
-    if n_missing:
-        log.warning(f"prep_flags: {n_missing} image(s) have no flags (prep_flags is older than "
-                    "detections? re-run analysis.data_prep)")
+    n_missing = int(out[added].isna().any(axis=1).sum()) if added else 0
+    n_extra = int((~flags["path"].isin(features["path"])).sum())
+    if n_missing or n_extra:
+        raise ValueError(f"prep_flags does not match detections ({n_missing} image(s) without "
+                         f"flags, {n_extra} flag row(s) for unknown images): re-run "
+                         "python -m bkk_cctv.analysis.data_prep")
+    out[added] = out[added].astype(bool)
     return out
 
 
 def join_features(detections: pd.DataFrame, weather: pd.DataFrame,
-                  holidays: pd.DataFrame) -> pd.DataFrame:
-    """Pure join: detections + hourly weather + holidays -> OUTPUT columns, one row per image."""
+                  holidays: pd.DataFrame,
+                  max_missing_share: float = MAX_MISSING_WEATHER) -> pd.DataFrame:
+    """Pure join: detections + hourly weather + holidays -> OUTPUT columns, one row per image.
+
+    Raises if more than `max_missing_share` of the images, or every image of a camera,
+    has no weather row (see MAX_MISSING_WEATHER)."""
     check_columns(detections, DETECTIONS, "detections")
     check_columns(weather, WEATHER, "weather")
     check_columns(holidays, HOLIDAYS, "holidays")
@@ -123,6 +146,8 @@ def join_features(detections: pd.DataFrame, weather: pd.DataFrame,
     det["weekday"] = local.dt.day_name()
     det["is_weekend"] = local.dt.day_of_week >= 5
     # holidays.date is a naive calendar date (contract), so compare naive local dates
+    if isinstance(holidays["date"].dtype, pd.DatetimeTZDtype):
+        raise ValueError("holidays.date must be a naive calendar date (contract HOLIDAYS)")
     day = local.dt.tz_localize(None).dt.normalize()
     det["is_holiday"] = day.isin(pd.to_datetime(holidays["date"]).dt.normalize())
 
@@ -130,6 +155,13 @@ def join_features(detections: pd.DataFrame, weather: pd.DataFrame,
     df = det.merge(hourly_rain(wx), on=["camera_id", "_hour"], how="left",
                    validate="many_to_one")
     missing = df["rain_phase"].isna()
+    share = float(missing.mean()) if len(df) else 0.0
+    no_wx = sorted(set(df.loc[missing, "camera_id"]) - set(df.loc[~missing, "camera_id"]))
+    if share > max_missing_share or no_wx:
+        raise ValueError(f"weather join failed: {int(missing.sum()):,} of {len(df):,} images "
+                         f"({share:.1%}) have no weather row; cameras with none at all: "
+                         f"{no_wx[:10]}. Check weather.parquet covers the data week and the "
+                         "same camera ids as detections.")
     if missing.any():
         sample = df.loc[missing, ["camera_id", "_hour"]].drop_duplicates().head(5)
         log.warning(f"{int(missing.sum())} image(s) have no weather for their camera and hour "
@@ -155,8 +187,7 @@ def build_features() -> pd.DataFrame:
     flags_path = p["interim"] / "prep_flags.parquet"
     if flags_path.exists():
         df = add_prep_flags(df, pd.read_parquet(flags_path))
-        if "in_analysis" in df:
-            log.info(f"in_analysis: {int(df['in_analysis'].fillna(False).sum()):,} images")
+        log.info(f"in_analysis: {int(df['in_analysis'].sum()):,} images")
     else:
         log.warning(f"{flags_path.name} not found: run analysis.data_prep to add the "
                     "is_night / in_analysis flags")

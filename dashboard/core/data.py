@@ -9,6 +9,11 @@
 
 A real file is used only if it has every column of its contract in
 bkk_cctv.schemas; otherwise the page shows mock data and says so.
+
+Rows: when the features table has `in_analysis` (prep flags from analysis/data_prep,
+attached by build_features), every chart and the sensitivity use only those rows
+(no night 19:00-21:01 frames, no camera-hours with < 4 usable images), the same rows
+task 4 analyses. The Image explorer still lists every image.
 """
 import numpy as np
 import pandas as pd
@@ -67,7 +72,9 @@ def load_roads() -> pd.DataFrame | None:
 def load_all() -> dict:
     """Return {"features", "sensitivity", "cameras", "images", "source"}.
 
-    source maps each table name to "real" or "mock".
+    source maps each table name to "real", "mock", or for sensitivity "provisional"
+    (computed here from real features while task 4's file does not exist yet).
+    features holds the analysis rows only (in_analysis) when that flag exists.
     """
     p = _paths()
     cams = load_cameras()
@@ -79,15 +86,20 @@ def load_all() -> dict:
     if features is None:
         features = mock.mock_features(quality, cams)
     features["camera_id"] = features["camera_id"].astype(str)
+    all_rows = features
+    if "in_analysis" in features:
+        features = features[features["in_analysis"].astype(bool)].reset_index(drop=True)
 
     sens = _real(p["sensitivity"], CAMERA_SENSITIVITY)
-    source["sensitivity"] = "real" if sens is not None else "mock"
-    if sens is None:
+    if sens is not None:
+        source["sensitivity"] = "real"
+    else:
+        source["sensitivity"] = "provisional" if source["features"] == "real" else "mock"
         sens = mock.camera_sensitivity(features, cams)
     sens["camera_id"] = sens["camera_id"].astype(str)
 
     return {"features": features, "sensitivity": sens, "cameras": cams,
-            "images": build_images(quality, features), "source": source}
+            "images": build_images(quality, all_rows), "source": source}
 
 
 def build_images(quality: pd.DataFrame | None, features: pd.DataFrame) -> pd.DataFrame:

@@ -12,12 +12,11 @@ have no constant there; their columns are listed only here.
 | **Hands over** | `src/bkk_cctv/schemas.py` + this file, committed before anyone branches; then locked (one editor, announce any new column) |
 | **Done check** | `ruff check src dashboard tests && pytest -q` pass; every **pipeline** table below has a constant in `schemas.py` (the two reference csvs, `cameras` and `camera_roads`, have none) |
 
-Contract constants: `MANIFEST`, `QUALITY`, `DETECTIONS` (task 1), `WEATHER`, `HOLIDAYS` (task 2),
-`FEATURES` / `DASHBOARD_FEATURES` (task 3), `CAMERA_SENSITIVITY` (task 4).
-Each pipeline stage must check its output before writing it. Today `build_manifest`, `quality_checks`
-and `vehicle_detection` do; `build_features` checks `FEATURES` instead of `DASHBOARD_FEATURES` (known
-issue, see the analysis README); `osm_roads` writes a reference csv with no check; the `weather` / `holidays`
-stubs (`fetch()` raises `NotImplementedError`) have no check yet; `rain_sensitivity.py` does not exist yet. Pattern:
+Contract constants: `MANIFEST`, `QUALITY`, `DETECTIONS`, `PREP_FLAGS` (task 1), `WEATHER`, `HOLIDAYS`
+(task 2), `FEATURES` / `DASHBOARD_FEATURES` (task 3), `CAMERA_SENSITIVITY` (task 4).
+Each pipeline stage must check its output before writing it. `build_manifest`, `quality_checks`,
+`vehicle_detection`, `data_prep`, `weather`, `holidays` and `build_features` (`DASHBOARD_FEATURES`) do;
+`osm_roads` writes a reference csv with no check; `rain_sensitivity.py` does not exist yet. Pattern:
 
 ```python
 from bkk_cctv.schemas import DETECTIONS, check_columns
@@ -38,6 +37,7 @@ check_columns(df, DETECTIONS, "detections")   # ValueError listing the missing c
 | quality | `data/interim/quality.parquet` | `clean/quality_checks.py` | raw image | `path` | 61,319 (60,168 `is_usable`) |
 | detection parts | `data/interim/detections_parts/<camera_id>.parquet` (+ `<camera_id>.json`: model, conf, iou, imgsz, classes, rider_proxy, git_commit, machine, n_images) | `detect/vehicle_detection.py` (task 1) | usable image of one camera (`DETECTIONS` columns) | `path` | one file per camera, 100 files |
 | detections | `data/processed/detections.parquet` (+ `detections.json`: settings, commits, machines, counts) | `vehicle_detection.py --merge` (task 1) | usable image | `path` | 60,168 |
+| prep_flags | `data/interim/prep_flags.parquet` | `analysis/data_prep.py` (task 1) | usable image (`PREP_FLAGS`: path, camera_id, captured_at, slot + 6 bool flags, see the analysis README) | `path` | 60,168 (same paths as detections; 51,398 `in_analysis`) |
 | traffic_features | `data/processed/traffic_features.parquet` | `analysis/build_features.py` (task 3) | usable image | `path` | 60,168 (same rows as detections) |
 | camera_sensitivity | `data/processed/camera_sensitivity.parquet` | `analysis/rain_sensitivity.py` (task 4) | camera | `camera_id` | 100 |
 | cameras | `data/reference/cctv_info.csv` | dataset Drive folder (`ingest/download_images.py`) | camera | `camera_id` | 100 |
@@ -87,7 +87,7 @@ Per-stage contracts with examples and "done" checks: the README of each task fol
 | hour | int | 0–23 |
 | weekday | str | Monday … Sunday |
 | is_weekend | bool | Saturday or Sunday |
-| rain_mm | float | mm of rain in the hour of `captured_at` (weather row with the same `camera_id` and `time == captured_at.dt.floor("h")`); 0.0 if there is no weather row |
+| rain_mm | float | mm of rain in the hour of `captured_at` (weather row with the same `camera_id` and `time == captured_at.dt.floor("h")`); 0.0 if there is no weather row. `build_features` raises if more than 1 % of the images (or every image of a camera) has no weather row: that is a failed join, not dry weather |
 | is_raining | bool | `rain_mm >= 0.5` (same as `rain_phase == "during"`) |
 | rain_phase | str | `before` (rain within the next 2 h) / `during` / `after` (rain within the previous 2 h) / `dry`; `during` wins over `after` wins over `before` |
 
@@ -100,7 +100,10 @@ Optional extra columns (allowed, the dashboard ignores them; use exactly these n
 | temperature_c, cloud_cover_pct | float | from weather, same join as `rain_mm` |
 | is_holiday | bool | `captured_at` falls on a `holidays.date` (one-liner in the holidays section) |
 | latitude, longitude | float | from `cctv_info.csv` |
-| rain_prev_1h_mm, rain_prev_3h_mm | float, mm | rain summed over the previous 1 h / 3 h (same camera, hourly weather series; `project.md` §6 item 2) |
+| rain_prev_1h_mm, rain_prev_3h_mm | float, mm | rain summed over the previous 1 h / 3 h, current hour excluded (same camera, hourly weather series; `project.md` §6 item 2). NaN in each camera's first hour |
+| is_night, is_dusk, hour_complete, camera_low_quality, count_outlier, in_analysis | bool | the `PREP_FLAGS` flags from `prep_flags.parquet`, attached by `path` when that file exists (`slot` is not copied). `build_features` raises if the flags do not cover exactly the detections paths (re-run `data_prep`). The dashboard and task 4 use only `in_analysis` rows |
+
+`temperature_c` and `cloud_cover_pct` are NaN where an image has no weather row.
 
 ## camera_sensitivity
 | Column | Type | Meaning |

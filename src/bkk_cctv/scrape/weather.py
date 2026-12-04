@@ -97,6 +97,11 @@ def parse(cameras: pd.DataFrame, raw: list[dict]) -> pd.DataFrame:
     """Open-Meteo responses (same order as cameras) -> WEATHER table."""
     frames = []
     for cam_id, resp in zip(cameras["camera_id"], raw, strict=True):
+        # Open-Meteo echoes the zone it used; anything but +07:00 would shift every hour
+        offset = resp.get("utc_offset_seconds", 7 * 3600)
+        if offset != 7 * 3600:
+            raise ValueError(f"weather: camera {cam_id} answered in UTC{offset / 3600:+g} h, "
+                             f"expected {TZ} (+7 h)")
         h = resp["hourly"]
         frames.append(pd.DataFrame({
             "camera_id": str(cam_id),

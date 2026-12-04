@@ -90,7 +90,7 @@ Full explanation, naming conventions and team workflow: [docs/ARCHITECTURE.md](d
 
 ```bash
 python -m bkk_cctv.ingest.download_images   # once
-python -m bkk_cctv.pipeline.flow            # manifest → clean → detect → features
+python -m bkk_cctv.pipeline.flow            # manifest → clean → detect → data_prep → weather/holidays → features
 streamlit run dashboard/app.py
 ruff check src tests dashboard && pytest
 ```
@@ -99,16 +99,16 @@ Each stage also runs on its own with `python -m bkk_cctv.<stage>.<module>`
 (see [SETUP.md](SETUP.md)). No API keys are needed so far: Open-Meteo, the
 holiday API and OpenStreetMap (Overpass) are all public.
 
-## Status (2026-11-24)
+## Status (2026-12-04)
 
 | Stage | Status |
 |---|---|
 | Download, manifest, quality checks | Done; run on all 61k images |
 | Vehicle detection (YOLO) | Done on all 60,168 usable images (2026-12-04); per-camera resume, `--shard`/`--merge` (yolo26s + rider proxy, ≈1.9 h on Mac M4 CPU; see `src/bkk_cctv/detect/README.md`) |
 | Data prep (`analysis/data_prep`) | Done: `prep_flags.parquet` (`in_analysis` 51,398 images), coverage report, figures 03–05 |
-| Scrapers | `osm_roads` (OpenStreetMap) done; `weather`, `holidays` stubs |
-| Features (`build_features`) | Adds only `hour` / `weekday`; no camera or weather join yet |
-| Dashboard | 3 pages on mock data; switches to real data automatically ([dashboard/README.md](dashboard/README.md)) |
+| Scrapers | `osm_roads` (OpenStreetMap), `weather` (Open-Meteo), `holidays` (Google Calendar) done |
+| Features (`build_features`) | Done: detections + hourly rain (`rain_phase`) + holidays + prep flags; needs `weather.parquet` / `holidays.parquet` in `data/external/` |
+| Dashboard | 3 pages; uses real data automatically when `traffic_features.parquet` exists, on `in_analysis` rows only ([dashboard/README.md](dashboard/README.md)) |
 
 `pipeline.flow` has not been run end to end on the full dataset yet (the YOLO
 step on CPU is slow for 61k images), and its output has no rain columns yet. Details and TODO:

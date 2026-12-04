@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from bkk_cctv.analysis.build_features import OUTPUT, add_prep_flags, hourly_rain, join_features
-from bkk_cctv.schemas import DASHBOARD_FEATURES, HOLIDAYS
+from bkk_cctv.schemas import DASHBOARD_FEATURES, HOLIDAYS, PREP_FLAG_COLS
 
 TZ = "Asia/Bangkok"
 
@@ -24,6 +24,15 @@ def _detections(times, cam="11"):
 
 NO_HOLIDAYS = pd.DataFrame({"date": pd.Series([], dtype="datetime64[ns]"),
                             "name": pd.Series([], dtype=str)})
+
+
+def _flags(out, **cols):
+    """prep_flags for the rows of `out`; unspecified flags are False."""
+    f = pd.DataFrame({"path": out["path"], "camera_id": out["camera_id"],
+                      "captured_at": out["captured_at"], "slot": out["captured_at"]})
+    for c in PREP_FLAG_COLS:
+        f[c] = cols.get(c, [False] * len(out))
+    return f
 
 
 def _by_hour(wx, fmt="%H"):
@@ -108,7 +117,8 @@ def test_naive_or_utc_weather_time_is_rejected():
 
 def test_image_without_weather_counts_as_dry():
     det = _detections(["2026-08-25 15:05", "2026-08-30 10:00"])  # weather covers 25-26 Aug
-    out = join_features(det, _weather({"2026-08-25 15:00": 2.0}), NO_HOLIDAYS)
+    out = join_features(det, _weather({"2026-08-25 15:00": 2.0}), NO_HOLIDAYS,
+                        max_missing_share=1.0)
     assert out["rain_mm"].tolist() == [2.0, 0.0]
     assert out["is_raining"].tolist() == [True, False]
     assert out["rain_phase"].tolist() == ["during", "dry"]
@@ -127,6 +137,10 @@ def test_previous_rain_sums():
     row = _by_hour(wx).loc["16"].iloc[0]
     assert row["rain_prev_1h_mm"] == pytest.approx(4.0)
     assert row["rain_prev_3h_mm"] == pytest.approx(7.0)
+    # the current hour is never included: at 15:00 (4 mm) only 13-14 h count
+    row = _by_hour(wx).loc["15"].iloc[0]
+    assert row["rain_prev_1h_mm"] == pytest.approx(2.0)
+    assert row["rain_prev_3h_mm"] == pytest.approx(3.0)
 
 
 def test_done_check_invariants():
@@ -145,11 +159,38 @@ def test_done_check_invariants():
 def test_prep_flags_attach_by_path_and_keep_rows():
     out = join_features(_detections(["2026-08-25 09:00", "2026-08-25 19:30"]), _weather({}),
                         NO_HOLIDAYS)
-    flags = pd.DataFrame({"path": out["path"], "camera_id": "11", "captured_at": out["captured_at"],
-                          "slot": out["captured_at"], "is_night": [False, True],
-                          "in_analysis": [True, False]})
+    flags = _flags(out, is_night=[False, True], in_analysis=[True, False])
     f = add_prep_flags(out, flags)
     assert len(f) == len(out)
     assert f["is_night"].tolist() == [False, True]
     assert f["in_analysis"].tolist() == [True, False]
     assert "slot" not in f and f["camera_id"].tolist() == out["camera_id"].tolist()
+
+
+def test_weather_join_failure_raises():
+    det = _detections(["2026-08-25 15:05", "2026-08-25 16:05"])
+    with pytest.raises(ValueError, match="weather join failed"):   # id format differs
+        join_features(det, _weather({}, cam="011"), NO_HOLIDAYS)
+    with pytest.raises(ValueError, match="weather join failed"):   # wrong week
+        join_features(det, _weather({}, start="2026-09-01 00:00"), NO_HOLIDAYS)
+
+
+def test_camera_without_any_weather_raises():
+    det = pd.concat([_detections(["2026-08-25 15:05"] * 200),
+                     _detections(["2026-08-25 15:05"], cam="12")], ignore_index=True)
+    det["path"] = [f"img_{i}.jpg" for i in range(len(det))]
+    with pytest.raises(ValueError, match=r"none at all: \['12'\]"):
+        join_features(det, _weather({}), NO_HOLIDAYS)
+
+
+def test_stale_prep_flags_raise():
+    out = join_features(_detections(["2026-08-25 09:00", "2026-08-25 10:00"]), _weather({}),
+                        NO_HOLIDAYS)
+    with pytest.raises(ValueError, match="prep_flags does not match"):
+        add_prep_flags(out, _flags(out).iloc[:1])
+
+
+def test_tz_aware_holiday_date_is_rejected():
+    hol = pd.DataFrame({"date": pd.to_datetime(["2026-08-25"]).tz_localize(TZ), "name": ["x"]})
+    with pytest.raises(ValueError, match="naive"):
+        join_features(_detections(["2026-08-25 09:00"]), _weather({}), hol)

@@ -110,6 +110,11 @@ services:
   pipeline:
     <<: *app
     profiles: ["pipeline"]
+    shm_size: "2gb"       # the flow runs detection too (see the detect service)
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      PREFECT_HOME: /app/.prefect
+      HOST_NAME: ${HOST_NAME:-}
     command: python -m bkk_cctv.pipeline.flow
     depends_on:
       dataset:

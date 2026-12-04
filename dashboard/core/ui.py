@@ -121,6 +121,12 @@ def mock_banner(data: dict, tables: list[str]) -> None:
             st.badge("Mock data", icon=":material/science:", color="orange")
             st.caption(f"{', '.join(mocked)}: random placeholders (camera ids, times and "
                        "locations are real). Do not use these numbers in slides.")
+    if "sensitivity" in tables and data["source"]["sensitivity"] == "provisional":
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.badge("Provisional", icon=":material/hourglass_top:", color="blue")
+            st.caption("sensitivity: quick estimate from the real features (rain vs dry "
+                       "baseline, plain t-test, no FDR correction) until the task 4 "
+                       "analysis file exists. Do not quote significance from it.")
 
 
 def empty_state(message: str) -> None:

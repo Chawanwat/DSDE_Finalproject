@@ -124,7 +124,9 @@ def phases_section() -> None:
 
 def one_camera_day() -> None:
     st.subheader("One camera, one day")
-    default_cam = data["sensitivity"].sort_values("sensitivity_pct").iloc[-1]["camera_id"]
+    ranked = data["sensitivity"].dropna(subset=["sensitivity_pct"])
+    default_cam = (ranked.nlargest(1, "sensitivity_pct")["camera_id"].iat[0]
+                   if len(ranked) else None)
     cams = sorted(df["camera_id"].unique(), key=int)
     c1, c2 = st.columns([2, 1])
     cam = c1.selectbox("Camera", cams, index=cams.index(default_cam) if default_cam in cams else 0,

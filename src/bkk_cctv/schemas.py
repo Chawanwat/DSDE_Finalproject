@@ -14,6 +14,13 @@ VEHICLE_COLS = ["car", "motorcycle", "bus", "truck"]
 DETECTIONS = ["path", "camera_id", "captured_at", *VEHICLE_COLS, "total", "occupancy"]
 FEATURES = DETECTIONS + ["hour", "weekday"]
 
+# data/interim/prep_flags.parquet (analysis/data_prep.py): one row per usable image,
+# same paths as detections. slot = captured_at floored to 10 min. All flags are bool;
+# only is_night and hour_complete decide in_analysis (= not is_night and hour_complete).
+PREP_FLAG_COLS = ["is_night", "is_dusk", "hour_complete", "camera_low_quality",
+                  "count_outlier", "in_analysis"]
+PREP_FLAGS = ["path", "camera_id", "captured_at", "slot", *PREP_FLAG_COLS]
+
 # ---- External sources (scrape/, task 2) -------------------------------------
 # data/external/weather.parquet: one row per camera per hour (Open-Meteo archive)
 # time = START of the hour, tz-aware Asia/Bangkok, so it joins on captured_at.dt.floor("h").

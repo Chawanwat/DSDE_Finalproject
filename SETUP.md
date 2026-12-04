@@ -77,7 +77,7 @@ docker compose run --rm app pytest
 docker compose run --rm app python -m bkk_cctv.stream.kafka_io
 ```
 
-ต้องได้ `11 passed` และ `Kafka OK at kafka:29092`
+ต้องได้ test ผ่านทั้งหมด (`... passed`, ไม่มี failed) และ `Kafka OK at kafka:29092`
 
 ### A5. รัน pipeline
 
@@ -93,6 +93,18 @@ docker compose run --rm app python -m bkk_cctv.clean.quality_checks
 
 ```bash
 docker compose run --rm app python -m bkk_cctv.detect.vehicle_detection
+```
+
+```bash
+docker compose run --rm app python -m bkk_cctv.analysis.data_prep      # หลัง detection ทุกครั้ง
+```
+
+```bash
+docker compose run --rm app python -m bkk_cctv.scrape.weather          # ต้องใช้เน็ต (Open-Meteo)
+```
+
+```bash
+docker compose run --rm app python -m bkk_cctv.scrape.holidays         # ต้องใช้เน็ต (Google iCal)
 ```
 
 ```bash

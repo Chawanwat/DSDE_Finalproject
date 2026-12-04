@@ -51,11 +51,11 @@ st.caption(f"Filters: {filter_summary()}")
 # ---- Week timeline (click a point or bar to see that hour's images) ------------
 st.subheader("Rain and traffic over the week")
 hourly = (df.assign(ts=df["captured_at"].dt.floor("h").dt.tz_localize(None))
-            .groupby("ts").agg(vehicles=("total", "mean"), rain_mm=("rain_mm", "first")))
+            .groupby("ts").agg(vehicles=("total", "mean"), rain_mm=("rain_mm", "mean")))
 # Every hour, so the line breaks over the night (no images 21:00-06:00)
 hourly = hourly.reindex(pd.date_range(hourly.index.min(), hourly.index.max(), freq="h"))
 fig = make_subplots(specs=[[{"secondary_y": True}]])
-fig.add_bar(x=hourly.index, y=hourly["rain_mm"], name="Rain (mm/h)",
+fig.add_bar(x=hourly.index, y=hourly["rain_mm"], name="Rain (mm/h, mean of cameras)",
             marker_color=ACCENT_LIGHT, secondary_y=True)
 fig.add_scatter(x=hourly.index, y=hourly["vehicles"], name="Vehicles / image",
                 mode="lines+markers", marker=dict(size=4), line=dict(color=INK, width=1.5),

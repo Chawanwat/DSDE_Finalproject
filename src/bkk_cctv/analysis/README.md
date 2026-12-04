@@ -28,14 +28,13 @@ docker compose run --rm --no-deps detect python -m bkk_cctv.analysis.data_prep  
 | `camera_low_quality` | camera < 90 % usable images (5 cameras, frozen feeds) | flag only |
 | `count_outlier` | per-camera robust z of `total` > 8 (6 images, real rush-hour scenes) | flag only |
 
-Task 3 (build_features) can add the flags without changing the `DASHBOARD_FEATURES` contract:
+`build_features` attaches the flags by `path` (`add_prep_flags`) and raises if `prep_flags.parquet`
+is stale (paths differ from detections: re-run `data_prep` after every detection run). It keeps all
+60,168 rows in `traffic_features.parquet`; task 4 and the dashboard filter on `in_analysis`:
 ```python
-flags = pd.read_parquet(p["interim"] / "prep_flags.parquet")
-f = f.merge(flags.drop(columns=["camera_id", "captured_at"]), on="path", how="left", validate="1:1")
+f = pd.read_parquet(p["processed"] / "traffic_features.parquet")
 analysis = f[f["in_analysis"]]
-```
-Keep all 60,168 rows in `traffic_features.parquet` (the dashboard expects them) and filter on
-`in_analysis` in the analysis (task 4). Note: no images exist 21:01–06:00, and on 27 Aug 06:00–08:59 almost
+``` Note: no images exist 21:01–06:00, and on 27 Aug 06:00–08:59 almost
 no usable images (all cameras; 102 usable of ~1,800 expected).
 
 ## Task 3 — build_features (`build_features.py`)
@@ -47,12 +46,10 @@ no usable images (all cameras; 102 usable of ~1,800 expected).
 | | given | `data/reference/cctv_info.csv` | camera_id (cast to str), latitude, longitude |
 | **Hands over** | Tasks 4, 5 | `data/processed/traffic_features.parquet` | `DASHBOARD_FEATURES`, 1 row per usable image |
 
-Until tasks 1–2 deliver, test with a small hand-made DataFrame that has the
-`DETECTIONS` + `WEATHER` columns (create `tests/unit/test_features.py`; it does not exist yet).
-
-⚠️ The current `build_features.py` stub checks `FEATURES`; change it to
-`check_columns(df, DASHBOARD_FEATURES, "traffic_features")`, otherwise a file without the rain
-columns passes the check and the dashboard silently stays on mock data.
+Tests: `tests/unit/test_features.py` (hand-made `DETECTIONS` + `WEATHER` frames, no network).
+The output is checked against `DASHBOARD_FEATURES`. A failed weather join (more than 1 % of images,
+or a whole camera, without a weather row) and stale prep flags raise instead of writing a
+misleading table.
 
 ### Output: `traffic_features.parquet` (`DASHBOARD_FEATURES`)
 Key: `path` unique; same rows and `path` values as `detections.parquet` (60,168 rows).

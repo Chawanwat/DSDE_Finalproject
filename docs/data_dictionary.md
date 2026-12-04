@@ -1,7 +1,8 @@
 # Data Dictionary
 
-Every table passed between pipeline stages. Column lists are enforced in code by
-`src/bkk_cctv/schemas.py` — update both together.
+Every table passed between pipeline stages. Column lists of the pipeline tables are enforced in code by
+`src/bkk_cctv/schemas.py` — update both together. The two reference csvs (`cameras`, `camera_roads`)
+have no constant there; their columns are listed only here.
 
 ## Task 0 — Schema contract (owner: one person, `project.md` §7)
 
@@ -9,11 +10,14 @@ Every table passed between pipeline stages. Column lists are enforced in code by
 |---|---|
 | **Receives** | the column needs of tasks 1–5 (their READMEs) |
 | **Hands over** | `src/bkk_cctv/schemas.py` + this file, committed before anyone branches; then locked (one editor, announce any new column) |
-| **Done check** | `ruff check src dashboard tests && pytest -q` pass; every table below has a constant in `schemas.py` |
+| **Done check** | `ruff check src dashboard tests && pytest -q` pass; every **pipeline** table below has a constant in `schemas.py` (the two reference csvs, `cameras` and `camera_roads`, have none) |
 
 Contract constants: `MANIFEST`, `QUALITY`, `DETECTIONS` (task 1), `WEATHER`, `HOLIDAYS` (task 2),
 `FEATURES` / `DASHBOARD_FEATURES` (task 3), `CAMERA_SENSITIVITY` (task 4).
-Every stage checks its output before writing it:
+Each pipeline stage must check its output before writing it. Today `build_manifest`, `quality_checks`
+and `vehicle_detection` do; `build_features` checks `FEATURES` instead of `DASHBOARD_FEATURES` (known
+issue, see the analysis README); `osm_roads` writes a reference csv with no check; the `weather` / `holidays`
+stubs (`fetch()` raises `NotImplementedError`) have no check yet; `rain_sensitivity.py` does not exist yet. Pattern:
 
 ```python
 from bkk_cctv.schemas import DETECTIONS, check_columns
@@ -28,17 +32,21 @@ check_columns(df, DETECTIONS, "detections")   # ValueError listing the missing c
 | 5 Dashboard on real data | [`dashboard/README.md`](../dashboard/README.md) |
 | 6 Presentation | [`reports/README.md`](../reports/README.md) |
 
-| Table | File | Produced by | Grain |
-|---|---|---|---|
-| manifest | `data/interim/manifest.parquet` | `ingest/build_manifest.py` | 1 row per raw image |
-| quality | `data/interim/quality.parquet` | `clean/quality_checks.py` | 1 row per raw image |
-| detections | `data/processed/detections.parquet` | `detect/vehicle_detection.py` | 1 row per usable image |
-| traffic_features | `data/processed/traffic_features.parquet` | `analysis/build_features.py` | 1 row per usable image |
-| camera_sensitivity | `data/processed/camera_sensitivity.parquet` | `analysis/rain_sensitivity.py` (task 4) | 1 row per camera |
-| cameras | `data/reference/cctv_info.csv` | dataset Drive folder (`ingest/download_images.py`) | 1 row per camera |
-| camera_roads | `data/reference/camera_roads.csv` | `scrape/osm_roads.py` | 1 row per point along a camera's road |
-| weather | `data/external/weather.parquet` | `scrape/weather.py` | 1 row per camera per hour |
-| holidays | `data/external/holidays.parquet` | `scrape/holidays.py` | 1 row per public holiday |
+| Table | File | Produced by | Grain (one row =) | Key (unique) | Rows |
+|---|---|---|---|---|---|
+| manifest | `data/interim/manifest.parquet` | `ingest/build_manifest.py` | raw image | `path` | 61,319 |
+| quality | `data/interim/quality.parquet` | `clean/quality_checks.py` | raw image | `path` | 61,319 (60,168 `is_usable`) |
+| detection parts | `data/interim/detections_parts/<camera_id>.parquet` (+ `<camera_id>.json`: model, conf, classes, git_commit, machine, n_images) | `detect/vehicle_detection.py` (task 1) | usable image of one camera (`DETECTIONS` columns) | `path` | one file per camera, 100 files |
+| detections | `data/processed/detections.parquet` (+ `detections.json`: settings, commits, machines, counts) | `vehicle_detection.py --merge` (task 1) | usable image | `path` | 60,168 |
+| traffic_features | `data/processed/traffic_features.parquet` | `analysis/build_features.py` (task 3) | usable image | `path` | 60,168 (same rows as detections) |
+| camera_sensitivity | `data/processed/camera_sensitivity.parquet` | `analysis/rain_sensitivity.py` (task 4) | camera | `camera_id` | 100 |
+| cameras | `data/reference/cctv_info.csv` | dataset Drive folder (`ingest/download_images.py`) | camera | `camera_id` | 100 |
+| camera_roads | `data/reference/camera_roads.csv` | `scrape/osm_roads.py` | point along a camera's road | (`camera_id`, `part`, `seq`) | 8,255 for 100 cameras (changes if `osm_roads` is re-run) |
+| weather | `data/external/weather.parquet` | `scrape/weather.py` (task 2) | camera × hour | (`camera_id`, `time`) | 16,800 (100 × 168 h) |
+| holidays | `data/external/holidays.parquet` | `scrape/holidays.py` (task 2) | public holiday in 2026-08-25 … 31 | `date` | 0 or more (probably 0: no holiday that week) |
+
+Joins: images ↔ counts on `path` (detections, traffic_features and quality must use byte-identical
+`path` values); weather on (`camera_id`, `captured_at.dt.floor("h")` = `time`); cameras on `camera_id`.
 
 Rules for every table: `camera_id` is a **str** (cast the csv int before joining);
 timestamps are **tz-aware Asia/Bangkok** (never UTC, never naive).
@@ -61,7 +69,7 @@ Per-stage contracts with examples and "done" checks: the README of each task fol
 | brightness | float | Mean grayscale value (0–255) |
 | blur_var | float | Variance of Laplacian; low = blurry |
 | phash | str | Perceptual hash (kept for reference; not used for duplicates) |
-| thumb | str | 16×16 grayscale thumbnail as hex, used for frozen-frame detection |
+| thumb | str | 16×16 grayscale thumbnail as hex, used for frozen-frame detection. Extra column: in the file but **not** in the `QUALITY` contract (nothing downstream needs it) |
 | too_dark, too_blurry, is_duplicate | bool | Individual quality flags (thresholds in `config/config.yaml`) |
 | is_usable | bool | Passed every check; only these go to detection |
 
@@ -79,21 +87,36 @@ Per-stage contracts with examples and "done" checks: the README of each task fol
 | hour | int | 0–23 |
 | weekday | str | Monday … Sunday |
 | is_weekend | bool | Saturday or Sunday |
-| rain_mm | float | mm of rain in the hour of `captured_at` (from weather, the camera's grid cell) |
+| rain_mm | float | mm of rain in the hour of `captured_at` (weather row with the same `camera_id` and `time == captured_at.dt.floor("h")`); 0.0 if there is no weather row |
 | is_raining | bool | `rain_mm >= 0.5` (same as `rain_phase == "during"`) |
 | rain_phase | str | `before` (rain within the next 2 h) / `during` / `after` (rain within the previous 2 h) / `dry`; `during` wins over `after` wins over `before` |
-| *(planned)* congestion, congestion_level | float, str | occupancy ÷ the camera's 95th-percentile occupancy; free / busy / jammed. `analysis/congestion.py` |
-| *(planned)* lat, lon, weather, is_holiday … | | Joined from `cctv_info.csv` and `data/external/` |
 
-Columns up to `rain_phase` = `DASHBOARD_FEATURES` (what the dashboard needs).
+Columns up to `rain_phase` = `DASHBOARD_FEATURES` (required: what the dashboard needs).
+Optional extra columns (allowed, the dashboard ignores them; use exactly these names):
+
+| Column | Type | Meaning |
+|---|---|---|
+| congestion, congestion_level | float, str | occupancy ÷ the camera's 95th-percentile occupancy; `free` / `busy` / `jammed` (`analysis/congestion.py::add_congestion`) |
+| temperature_c, cloud_cover_pct | float | from weather, same join as `rain_mm` |
+| is_holiday | bool | `captured_at` falls on a `holidays.date` (one-liner in the holidays section) |
+| latitude, longitude | float | from `cctv_info.csv` |
+| rain_prev_1h_mm, rain_prev_3h_mm | float, mm | rain summed over the previous 1 h / 3 h (same camera, hourly weather series; `project.md` §6 item 2) |
 
 ## camera_sensitivity
 | Column | Type | Meaning |
 |---|---|---|
-| camera_id, location_en, latitude, longitude | str, str, float, float | From `cctv_info.csv` |
-| n_rain, n_dry | int | Images with `rain_phase == "during"` / `"dry"` used in the test |
-| sensitivity_pct | float | % change in vehicles while raining vs the camera's dry baseline (same camera, hour, weekday/weekend); +10 = 10 % more |
+| camera_id, latitude, longitude | str, float, float | From `cctv_info.csv` |
+| location_en | str | From `cctv_info.csv`, **cleaned like the dashboard** (`dashboard/core/data.py::load_cameras`): where it is NaN (1 camera) or `connect BMAcctv` (4 cameras), use the Thai `location`. Never NaN |
+| n_rain, n_dry | int | Images with `rain_phase == "during"` / `"dry"` used in the test (only images whose camera × hour × weekday/weekend group has a dry baseline > 0); 0 if none |
+| sensitivity_pct | float | % change in vehicles while raining vs the camera's dry baseline (same camera, hour, weekday/weekend); +10 = 10 % more; NaN if `n_rain == 0` (or no dry baseline) |
 | p_value | float | Welch t-test, rain vs dry ratios; NaN if `n_rain` ≤ 2 |
+| *(optional)* q_value | float | Benjamini–Hochberg FDR-adjusted `p_value` over all cameras (task 4). Not in the contract yet; the dashboard still marks significance with `p_value < 0.05` |
+
+Rows: exactly **100, one per camera**, including cameras with no rainy image (`n_rain = 0`,
+`sensitivity_pct` and `p_value` NaN). Build it with a **left** merge from all 100 cameras.
+The reference `dashboard/core/mock.py::camera_sensitivity` drops images without a dry baseline > 0
+and uses an **inner** merge, so a camera with no usable baseline would disappear (with the mock
+data all 100 cameras survive); switch it to a left merge when moving it to `analysis/`.
 
 ## weather (contract `WEATHER`)
 | Column | Type | Meaning |
@@ -110,7 +133,8 @@ Columns up to `rain_phase` = `DASHBOARD_FEATURES` (what the dashboard needs).
 | date | date (`datetime64` at midnight, **no tz**: the one exception to the tz-aware rule) | Local Bangkok date of the holiday |
 | name | str | Holiday name (English if available) |
 
-May be empty for 25–31 Aug (no public holiday expected); keep the file and columns anyway.
+Rows: only holidays from 2026-08-25 to 2026-08-31 (the data week). Probably empty (no public holiday
+expected that week); keep the file and columns anyway.
 `date` is naive, so merging it with tz-aware `captured_at` raises `ValueError`. Use:
 ```python
 f["is_holiday"] = f["captured_at"].dt.tz_localize(None).dt.normalize().isin(holidays["date"])
@@ -120,7 +144,7 @@ f["is_holiday"] = f["captured_at"].dt.tz_localize(None).dt.normalize().isin(holi
 ## camera_roads (`camera_roads.csv`)
 | Column | Type | Meaning |
 |---|---|---|
-| camera_id | str | Camera |
+| camera_id | str (digits in the csv: read with `dtype={"camera_id": str}`) | Camera |
 | part, seq | int | Line piece number per camera, point order within it |
 | latitude, longitude | float | WGS84, one point every ~20 m |
 | core | bool | True = within 300 m of the camera (what it sees); False = "nearest camera" extension |
@@ -133,5 +157,5 @@ f["is_holiday"] = f["captured_at"].dt.tz_localize(None).dt.normalize().isin(holi
 | location, location_detail | str | Thai name / direction |
 | location_en, location_detail_en | str | English name / direction |
 | latitude, longitude | float | WGS84 |
-| ip_address | str | Camera IP (internal BMA network) |
+| ip_address | str | Camera IP (internal BMA network). Never read, copy or show it (the dashboard drops it on load) |
 | image_count | int | Images in the dataset for this camera |

@@ -42,16 +42,18 @@ hour start. The shift is **per column**:
 Open-Meteo is a ~10 km grid, so many cameras share one cell: call it rain "in the area", not at the camera.
 
 ## `holidays.parquet` (`HOLIDAYS`)
-One row = one Thai public holiday in August 2026 (must cover 25–31 Aug). Key: `date` unique.
-No holiday is expected inside 25–31 Aug, so the table may be **empty**: still write the file with both columns.
+One row = one Thai public holiday **from 2026-08-25 to 2026-08-31** (the data week only; drop the
+rest of the calendar). Key: `date` unique. No holiday is expected in that week, so the table is
+probably **empty** (0 rows): still write the file with both columns (`date` as `datetime64[ns]`).
 
-| Column | dtype | Unit / allowed values | Example |
+| Column | dtype | Unit / allowed values | Example (format only: 12 Aug is outside the week, so it is dropped) |
 |---|---|---|---|
-| date | datetime64 (midnight, no tz) | local Bangkok date | `2026-08-12` |
+| date | datetime64 (midnight, no tz) | local Bangkok date, 2026-08-25 … 2026-08-31 | `2026-08-12` |
 | name | str | holiday name, English if available | `"Mother's Day"` |
 
 `date` is a calendar date, so it is the **one exception** to the tz-aware rule: write it naive
-(`pd.to_datetime(dates)`, no `tz_localize`). Task 3 joins it like this (merging naive with tz-aware raises):
+(`pd.to_datetime(dates)`, no `tz_localize`). Task 3 joins it like this (merging naive with tz-aware
+raises; worse, a tz-aware `date` makes this `isin` silently return all False, so the done check asserts naive):
 ```python
 f["is_holiday"] = f["captured_at"].dt.tz_localize(None).dt.normalize().isin(holidays["date"])
 ```
@@ -66,7 +68,15 @@ check_columns(w, WEATHER, "weather")
 assert w["camera_id"].map(type).eq(str).all() and w["camera_id"].nunique() == 100
 assert str(w["time"].dt.tz) == "Asia/Bangkok" and (w["time"] == w["time"].dt.floor("h")).all()
 assert not w.duplicated(["camera_id", "time"]).any() and (w["rain_mm"] >= 0).all()
+# coverage: 100 cameras x 168 hours, 2026-08-25 00:00 ... 2026-08-31 23:00 (a missing hour becomes "dry" in task 3)
+assert len(w) == 16_800
+assert w["time"].min() == pd.Timestamp("2026-08-25 00:00", tz="Asia/Bangkok")
+assert w["time"].max() == pd.Timestamp("2026-08-31 23:00", tz="Asia/Bangkok")
+assert w.groupby("camera_id")["time"].nunique().eq(168).all()
 
 h = pd.read_parquet("data/external/holidays.parquet")
 check_columns(h, HOLIDAYS, "holidays")   # passes on an empty table too
+assert h["date"].dt.tz is None                          # naive calendar date (also fails if not datetime64)
+assert (h["date"] == h["date"].dt.normalize()).all()    # midnight
+assert h["date"].between("2026-08-25", "2026-08-31").all() and h["date"].is_unique
 ```

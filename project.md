@@ -39,7 +39,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Download | `ingest/download_images.py` | ✅ ใช้ได้กับ Drive จริง (ดาวน์โหลด+แตกไฟล์สำเร็จ) |
 | Manifest | `ingest/build_manifest.py` | ✅ แก้ parser ให้ตรงชื่อไฟล์จริง + tz Asia/Bangkok แล้ว |
 | Quality | `clean/quality_checks.py` | ✅ รันกับภาพจริงครบ 61k แล้ว (39 วินาที, parallel): usable 60,168 · blurry 546 · frozen 624 · dark 0 |
-| Detection | `detect/vehicle_detection.py` | ⚠️ ทดสอบกับภาพจริง 266 ภาพบน CPU แล้วใช้ได้ (~0.1 วิ/ภาพ) — ทั้งหมดควรรันบน Colab GPU |
+| Detection | `detect/vehicle_detection.py` | ⚠️ พร้อมรัน: benchmark 0.089 วิ/ภาพ (Mac M4 CPU) → ทั้งหมด ~1.5 ชม.; checkpoint รายกล้อง, `--shard`/`--merge` แบ่งเครื่องได้ (ดู `src/bkk_cctv/detect/README.md`) |
 | Features | `analysis/build_features.py` | ❌ ยังไม่ join กล้อง/ฝน/วันหยุด |
 | Weather | `scrape/weather.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
 | Holidays | `scrape/holidays.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
@@ -89,9 +89,9 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 
 | # | งาน | ใช้ข้อมูลอะไร (มีแล้ววันนี้) | ต้องได้ output อะไร | ไฟล์ที่แก้ (ไม่ซ้ำคนอื่น) |
 |---|---|---|---|---|
-| 1 | **YOLO detection** ⚠️ คอขวด เริ่มวันนี้: รันทั้งชุด 60k ภาพบน Colab GPU ใส่ checkpoint รายกล้อง (หลุดแล้วรันต่อได้) แชร์ผลใน Drive ทีม | `data/interim/quality.parquet` | `data/processed/detections.parquet` ตาม `DETECTIONS` (รวม `occupancy`) | `src/bkk_cctv/detect/` |
-| 2 | **Weather + Holidays scrapers**: ฝนรายชั่วโมงจาก Open-Meteo archive ตามพิกัดกล้อง 100 ตัว ช่วง 25–31 ส.ค. + วันหยุดจาก Google Calendar iCal (Nager ไม่มีข้อมูลไทย) | `cctv_info.csv` (lat/lon) | `data/external/weather.parquet` ตาม `WEATHER`, `data/external/holidays.parquet` ตาม `HOLIDAYS` | `scrape/weather.py`, `scrape/holidays.py` |
-| 3 | **build_features**: join ผลตรวจจับ + กล้อง + ฝน + วันหยุด แล้วคำนวณ `is_weekend`, `is_raining`, `rain_phase` เขียน unit test ด้วยข้อมูลปลอมชุดเล็กตามชื่อคอลัมน์ที่ตกลงกัน | ข้อมูลทดสอบที่สร้างเองตาม `DETECTIONS` + `WEATHER` | `data/processed/traffic_features.parquet` ตาม `DASHBOARD_FEATURES` | `analysis/build_features.py`, `tests/unit/test_features.py` |
+| 1 | **YOLO detection** ⚠️ คอขวด เริ่มวันนี้: รันทั้งชุด 60,168 ภาพ (Mac M4 CPU ~1.5 ชม.) มี checkpoint รายกล้อง (รันซ้ำ = ทำต่อ) และแบ่งเครื่องได้ด้วย `--shard i/n` แล้วรวมด้วย `--merge` วิธีอยู่ใน `src/bkk_cctv/detect/README.md` | `data/interim/quality.parquet` | `data/processed/detections.parquet` ตาม `DETECTIONS` (รวม `occupancy`) | `src/bkk_cctv/detect/` |
+| 2 | **Weather + Holidays scrapers**: ฝนรายชั่วโมงจาก Open-Meteo archive ตามพิกัดกล้อง 100 ตัว ช่วง 25–31 ส.ค. + วันหยุดจาก Google Calendar iCal (Nager ไม่มีข้อมูลไทย) เก็บเฉพาะวันหยุดในช่วง 25–31 ส.ค. (น่าจะได้ 0 แถว) | `cctv_info.csv` (lat/lon) | `data/external/weather.parquet` ตาม `WEATHER`, `data/external/holidays.parquet` ตาม `HOLIDAYS` | `scrape/weather.py`, `scrape/holidays.py` |
+| 3 | **build_features**: join ผลตรวจจับ + กล้อง + ฝน + วันหยุด แล้วคำนวณ `is_weekend`, `is_raining`, `rain_phase` เขียน unit test ด้วยข้อมูลปลอมชุดเล็กตามชื่อคอลัมน์ที่ตกลงกัน | ข้อมูลทดสอบที่สร้างเองตาม `DETECTIONS` + `WEATHER` | `data/processed/traffic_features.parquet` ตาม `DASHBOARD_FEATURES` | `analysis/build_features.py`, `tests/unit/test_features.py` (ต้องสร้างใหม่) |
 | 4 | **Rain sensitivity analysis**: ย้าย `camera_sensitivity` จาก `dashboard/core/mock.py` ไปเป็นโมดูลจริง แล้วทำ notebook: baseline (กล้อง × ชั่วโมง × weekday/weekend), score, t-test + FDR (Benjamini–Hochberg), ก่อน/ระหว่าง/หลังฝน, congestion จาก occupancy (ใช้ `congestion.py` ที่มีอยู่แล้ว) | `mock.mock_features()` (คอลัมน์เดียวกับของจริง) | `data/processed/camera_sensitivity.parquet` ตาม `CAMERA_SENSITIVITY` + กราฟใน `reports/figures/` | `analysis/rain_sensitivity.py`, `notebooks/`, `tests/unit/test_rain_sensitivity.py` |
 | 5 | **Dashboard ต่อข้อมูลจริง**: พอไฟล์จากงาน 1/3/4 ออกมา ตรวจว่าทุกหน้าโหลดของจริง (ไม่มี badge "Mock data") แผนที่ถนนสี/hex เขตถูกต้อง แล้วเก็บภาพหน้าจอให้สไลด์ | dashboard ตอนนี้ (mock) + `camera_roads.csv` (มีแล้ว) | dashboard ที่ใช้ข้อมูลจริง + ภาพหน้าจอใน `reports/figures/` | `dashboard/` |
 | 6 | **Presentation**: สไลด์, architecture diagram, สคริปต์และวิดีโอ 15 นาที, โฟลเดอร์ Drive, โพสต์ Discord, README สุดท้าย | dashboard (ภาพหน้าจอใช้ mock วางไว้ก่อน แล้วเปลี่ยนเป็นของจริงจากงาน 5) + `docs/ARCHITECTURE.md` | สไลด์ PDF + วิดีโอ | `reports/`, `README.md`, `docs/ARCHITECTURE.md` |
@@ -102,13 +102,13 @@ README ของแต่ละงาน (รับอะไร / ส่งอ�
 
 หมายเหตุ:
 - ฝนจาก Open-Meteo เป็น grid ช่องละประมาณ 10 km กล้อง 100 ตัวจึงตกอยู่ในไม่กี่ช่อง ในสไลด์ให้บอกว่าเป็นฝน "ระดับพื้นที่" ไม่ใช่ค่าตรงจุดกล้อง
-- 25–31 ส.ค. คาดว่าไม่มีวันหยุดราชการ ถ้าไม่มีจริง `holidays.parquet` จะว่าง ให้ใช้ `is_weekend` อย่างเดียวและเขียนเหตุผลไว้ (ยังนับเป็นแหล่งข้อมูลภายนอกได้)
+- `holidays.parquet` เก็บเฉพาะวันหยุดช่วง 25–31 ส.ค. คาดว่าไม่มีวันหยุดราชการ ถ้าไม่มีจริงไฟล์จะว่าง (0 แถว แต่มีคอลัมน์ครบ) ให้ใช้ `is_weekend` อย่างเดียวและเขียนเหตุผลไว้ (ยังนับเป็นแหล่งข้อมูลภายนอกได้)
 - Traffy / flood hotspots ตัดออกแล้ว (ดู §6 ข้อ 6) ไม่ต้องทำ `source3.py`
 
 ## 8. TODO (เรียงตามความสำคัญ)
 - [x] Commit โค้ดที่ค้างอยู่ + bug fixes (`b38ea19`, `afddd0b`)
 - [ ] `weather.py`, `holidays.py` (มีร่างโค้ดแล้ว ถอดออกไว้ก่อน)
-- [ ] รัน YOLO บน Colab GPU → แชร์ `detections.parquet` ใน Drive ทีม
+- [ ] รัน YOLO (เครื่องเดียว หรือ `--shard` แบ่งเครื่องทีม) → `--merge` → แชร์ `detections.parquet` ใน Drive ทีม
 - [ ] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [x] `osm_roads.py`: OpenStreetMap roads (แหล่งที่ 3, แทน Traffy)
 - [ ] Notebook วิเคราะห์ rain sensitivity

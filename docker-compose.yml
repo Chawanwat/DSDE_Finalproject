@@ -86,12 +86,18 @@ services:
   # YOLO vehicle detection on CPU (ultralytics): quality.parquet -> detections.parquet
   #   docker compose --profile detect up detect
   # Needs data/interim/quality.parquet and the images in data/raw/images.
-  # Weights are read from / downloaded to ./models (mounted).
+  # Weights are read from / downloaded to ./models (mounted). Resumes per camera.
+  # One share of the cameras on this machine (see src/bkk_cctv/detect/README.md):
+  #   HOST_NAME=$(hostname) docker compose run --rm detect python -m bkk_cctv.detect.vehicle_detection --shard 2/3
   detect:
     <<: *app
     profiles: ["detect"]
     depends_on: {}        # no Kafka needed
     shm_size: "2gb"       # torch workers use /dev/shm; Docker's 64 MB default is too small
+    environment:          # replaces the anchor's map (YAML merge is shallow), so repeat it
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      PREFECT_HOME: /app/.prefect
+      HOST_NAME: ${HOST_NAME:-}   # your machine's name in the detection parts' .json
     command: python -m bkk_cctv.detect.vehicle_detection
 
   # Interactive shell: docker compose run --rm app bash

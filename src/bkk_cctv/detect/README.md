@@ -9,11 +9,55 @@ Column contracts: `bkk_cctv/schemas.py` (single source of truth) and
 | **Receives** | Component 1 (already done) | `data/interim/quality.parquet` | `QUALITY`, 1 row per raw image (61,319) |
 | **Hands over** | Task 3 (build_features) | `data/processed/detections.parquet` | `DETECTIONS`, 1 row per **usable** image (60,168) |
 
-Run: `python -m bkk_cctv.detect.vehicle_detection` (settings in `config/config.yaml` → `detect:`).
-On Colab: save a checkpoint per camera so a disconnect can resume; share the parquet in the team Drive.
+Settings: `config/config.yaml` → `detect:` (model `yolov8n.pt`, conf 0.25, COCO classes car /
+motorcycle / bus / truck). Measured speed: **0.089 s/image on a Mac M4 in Docker (CPU)** →
+all 60,168 images ≈ 1.5 h on one machine.
+
+## Run it (one machine or several)
+The work is split **by camera**. Each finished camera is saved right away as
+`data/interim/detections_parts/<camera_id>.parquet` + `<camera_id>.json` (model, conf, classes,
+git commit, machine, time). Running the same command again **skips finished cameras** (resume after
+a crash or a closed laptop). A camera is redone only if its settings or image count changed.
+
+| Command (prefix `HOST_NAME=$(hostname) docker compose run --rm detect`, or run it in your Python env) | Does |
+|---|---|
+| `python -m bkk_cctv.detect.vehicle_detection --limit 300` | speed test on 300 sample images, writes nothing |
+| `python -m bkk_cctv.detect.vehicle_detection` | all cameras on this machine, then merge |
+| `python -m bkk_cctv.detect.vehicle_detection --shard 2/3` | only this machine's share (every 3rd camera starting at the 2nd), no merge |
+| `python -m bkk_cctv.detect.vehicle_detection --merge` | check all parts and write `data/processed/detections.parquet` + `detections.json` |
+
+### Splitting the run across teammates' machines
+1. **Same code and settings everywhere:** everyone checks out the **same commit** (`git pull`) and
+   does not edit `config.yaml → detect:`. The merge refuses parts made with a different
+   model / conf / classes, and warns if the commits differ.
+2. **Setup on each machine:** Docker Desktop (`docker compose build`) *or* Python 3.12 +
+   `pip install -r requirements.txt`. Use the `detect` service (it has the 2 GB shared memory torch
+   needs; `HOST_NAME=$(hostname)` puts your machine's name in the parts' `.json`, the container's own
+   hostname is random). The weights `models/yolov8n.pt` are not in git; if missing, ultralytics
+   downloads them into `models/` on the first run.
+   **Windows:** clone inside WSL2 and run Docker from there (a bind mount from `C:\` reads 60k images
+   very slowly); with a venv, activate it with `.venv\Scripts\activate`.
+3. **Same input:** download the images with `python -m bkk_cctv.ingest.download_images` (1.6 GB,
+   into `data/raw/images/`; do **not** set `RAW_IMAGES_DIR`: images outside the project folder are not
+   mounted into Docker, and `quality.parquet` stores paths relative to the project root, e.g. `data/raw/images/...`) and put the team's `quality.parquet` from Drive in `data/interim/` (do not rebuild your own).
+4. **Run your share:** with 3 machines, person 1 runs `--shard 1/3`, person 2 `--shard 2/3`, person 3
+   `--shard 3/3` (each ≈ 33 cameras, ≈ 30 min at the speed above). Interrupted? Run the same command again.
+5. **Collect:** everyone uploads their `data/interim/detections_parts/` files into **one** team Drive
+   folder `detections_parts/` (file names are camera ids, so nobody overwrites anyone).
+6. **Merge (one person):** download all parts into `data/interim/detections_parts/`, run `--merge`,
+   then the done check below, then upload `detections.parquet` + `detections.json` to the team Drive
+   for task 3.
+
+A GPU makes it much faster: the Docker image has a CPU-only torch, so with an NVIDIA GPU run outside
+Docker (Python env with CUDA torch; optional `detect.device` in `config.yaml`, e.g. `0` or `mps`, not a
+merge setting) or on Colab with the same `--shard` option: **Colab steps in `SETUP.md` §C** (the parts
+folder must live on Drive, Colab's disk is wiped on disconnect).
+Do not run the full Prefect pipeline after this: it rebuilds `quality.parquet` first, so the team's
+copy (and the usable set the parts were made from) can change before it re-merges.
 
 ## Input: `quality.parquet`
 Use only rows with `is_usable == True`. Open images with `bkk_cctv.config.resolve(path)`.
+Columns used below; the file also has the other `QUALITY` flags and an extra `thumb` column.
 
 | Column | dtype | Values | Example |
 |---|---|---|---|

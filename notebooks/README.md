@@ -25,6 +25,8 @@ p = load_config()["paths"]
 quality = pd.read_parquet(p["interim"] / "quality.parquet")
 cameras = pd.read_csv(p["reference"] / "cctv_info.csv").drop(columns=["ip_address"])
 cameras["camera_id"] = cameras["camera_id"].astype(str)  # int ids fail ("lam value too large")
+bad = cameras["location_en"].isna() | cameras["location_en"].eq("connect BMAcctv")
+cameras.loc[bad, "location_en"] = cameras.loc[bad, "location"]  # same fallback as dashboard/core/data.py
 features = mock.mock_features(quality, cameras)          # DASHBOARD_FEATURES, 60,168 rows
 sens = mock.camera_sensitivity(features, cameras)        # CAMERA_SENSITIVITY, 100 rows
 ```
@@ -38,7 +40,7 @@ Figures the slides expect from this task (file names in `reports/figures/`):
 | `10_rain_vs_baseline.png` | Traffic by rain phase (before / during / after / dry) as % vs the dry baseline |
 | `11_hourly_profile.png` | Vehicles per image by hour, raining vs not |
 | `12_sensitivity_distribution.png` | Histogram of `sensitivity_pct` over cameras, significant ones (FDR < 0.05) highlighted |
-| `13_top_cameras.csv` | Top 10 busier / emptier in rain (camera, location, Δ %, p, q) |
+| `13_top_cameras.csv` | Top 10 busier / emptier in rain (`camera_id`, `location_en`, `sensitivity_pct`, `p_value`, `q_value`) |
 | `14_congestion_by_phase.png` | Share of `free` / `busy` / `jammed` frames per rain phase (`analysis/congestion.py`) |
 
 Rules: compare against the baseline (same camera, hour, weekday/weekend when dry), never a
@@ -52,6 +54,10 @@ from bkk_cctv.schemas import CAMERA_SENSITIVITY, check_columns
 
 s = pd.read_parquet("data/processed/camera_sensitivity.parquet")
 check_columns(s, CAMERA_SENSITIVITY, "camera_sensitivity")
-assert s["camera_id"].is_unique and s["camera_id"].map(type).eq(str).all()
+assert s["camera_id"].is_unique and s["camera_id"].map(type).eq(str).all() and len(s) == 100
 assert s["p_value"].dropna().between(0, 1).all()
+assert s["location_en"].notna().all() and not s["location_en"].eq("connect BMAcctv").any()
 ```
+One row per camera, all 100, including cameras with `n_rain = 0` (`sensitivity_pct` / `p_value` NaN);
+see the analysis README for why the reference code needs a left merge. `location_en` uses the dashboard's
+fallback (Thai `location` where it is NaN or `connect BMAcctv`), as in the mock snippet above.

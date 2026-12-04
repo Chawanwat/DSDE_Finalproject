@@ -182,17 +182,30 @@ pip install pandas pyarrow pyyaml python-dotenv requests pytest ruff && pip inst
 
 ## C. รัน YOLO บน Colab GPU (ไม่บังคับ)
 
-Docker บน Mac ใช้ GPU ไม่ได้ ถ้าจะรัน detection ทั้ง 61k ภาพให้เร็วขึ้น:
+Docker บน Mac ใช้ GPU ไม่ได้ (Mac M4 CPU ใช้ ~1.5 ชม. สำหรับทั้งหมด) ถ้าจะใช้ Colab GPU เป็นอีก "เครื่อง"
+หนึ่งในการแบ่งงานแบบ `--shard` (รายละเอียดทั้งหมดใน `src/bkk_cctv/detect/README.md`):
 
-1. รัน `build_manifest` และ `quality_checks` บนเครื่องตัวเองให้ได้ `data/interim/quality.parquet`
-2. ใน Colab (Runtime → GPU):
+1. ใน Colab (Runtime → GPU) mount Drive:
+   ```python
+   from google.colab import drive; drive.mount('/content/drive')
+   ```
+2. clone + ติดตั้ง + โหลดภาพ:
    ```bash
    git clone https://github.com/Chawanwat/DSDE_Finalproject.git && cd DSDE_Finalproject
    pip install ultralytics pandas pyarrow pyyaml python-dotenv gdown && pip install -e . --no-deps
    python -m bkk_cctv.ingest.download_images
    ```
-3. อัปโหลด `quality.parquet` ไปไว้ที่ `data/interim/` แล้วรัน `python -m bkk_cctv.detect.vehicle_detection`
-4. เอา `data/processed/detections.parquet` ไปแชร์ใน Drive ของทีม แล้วแต่ละคนวางไว้ที่ `data/processed/`
+3. ใช้ `quality.parquet` **ของทีม** (จาก Drive ทีม อย่าสร้างเอง ไม่งั้น `--merge` จะไม่ยอมรวม) วางที่ `data/interim/`
+   แล้วให้โฟลเดอร์ parts อยู่บน Drive (ดิสก์ของ Colab หายเมื่อหลุด):
+   ```bash
+   mkdir -p data/interim /content/drive/MyDrive/<team>/detections_parts
+   cp /content/drive/MyDrive/<team>/quality.parquet data/interim/
+   ln -s /content/drive/MyDrive/<team>/detections_parts data/interim/detections_parts
+   ```
+4. วัดความเร็วก่อนด้วย `python -m bkk_cctv.detect.vehicle_detection --limit 100` แล้วรันส่วนของตัวเอง
+   `python -m bkk_cctv.detect.vehicle_detection --shard i/n` ถ้าหลุดให้ทำข้อ 1–3 ใหม่แล้วรันคำสั่งเดิม จะทำต่อจากกล้องที่ค้าง
+5. ส่งต่อเป็น **parts** (ไฟล์ใน `detections_parts/` บน Drive) ไม่ใช่ `detections.parquet`: คน merge ทำตามข้อ 6
+   ใน `src/bkk_cctv/detect/README.md`
 
 path ในตารางทุกตารางเป็นแบบ relative กับ root ของโปรเจกต์ จึงย้ายไฟล์ไปมาระหว่าง Colab, Docker และเครื่องเราได้เลย
 

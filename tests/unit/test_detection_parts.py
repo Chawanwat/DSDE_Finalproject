@@ -7,7 +7,8 @@ import pytest
 from bkk_cctv.detect import vehicle_detection as vd
 from bkk_cctv.schemas import DETECTIONS
 
-SETTINGS = {"model": "yolov8n.pt", "conf": 0.25, "classes": [2, 3, 5, 7]}
+SETTINGS = {"model": "yolo26s.pt", "conf": 0.15, "iou": 0.7, "imgsz": 640,
+            "classes": [0, 2, 3, 5, 7], "rider_proxy": True}
 
 
 def _images(cams=("2", "10", "1028"), per_cam=3) -> pd.DataFrame:
@@ -85,7 +86,7 @@ def test_merge_refuses_missing_or_mixed_parts(tmp_path):
     _write_part(cfg, img, "10")
     with pytest.raises(ValueError, match="no part yet"):
         vd.merge_parts(cfg, img)
-    _write_part(cfg, img, "1028", settings={**SETTINGS, "model": "yolov8s.pt"})
+    _write_part(cfg, img, "1028", settings={**SETTINGS, "model": "yolo26m.pt"})
     with pytest.raises(ValueError, match="different settings"):
         vd.merge_parts(cfg, img)
 
@@ -102,3 +103,27 @@ def test_part_without_json_counts_as_not_done(tmp_path):
     parts = cfg["paths"]["interim"] / vd.PARTS_DIR
     (parts / "2.json").unlink()
     assert not vd.part_done(parts, "2", SETTINGS, 3)
+
+
+def test_run_settings_reads_every_merge_key():
+    cfg = {"detect": {**SETTINGS, "batch_size": 4}}
+    assert set(vd.run_settings(cfg)) == set(vd.SETTINGS)
+    old = {"detect": {"model": "yolov8n.pt", "conf": 0.25, "classes": [2, 3, 5, 7]}}
+    got = vd.run_settings(old)
+    assert got["iou"] is None and got["imgsz"] == 640 and got["rider_proxy"] is False
+
+
+def test_count_boxes_rider_proxy():
+    car = [0.10, 0.50, 0.40, 0.80]
+    bike = [0.60, 0.50, 0.65, 0.70]
+    rider_on_bike = [0.60, 0.40, 0.65, 0.60]   # mostly inside the bike box -> same bike
+    lone_rider = [0.80, 0.50, 0.84, 0.70]      # bike not detected -> counts as one
+    driver_in_car = [0.20, 0.55, 0.25, 0.65]   # inside the car box -> not counted
+    sky_person = [0.50, 0.01, 0.52, 0.10]      # ends in the top 15% -> not counted
+    names = ["car", "motorcycle", "person", "person", "person", "person"]
+    boxes = [car, bike, rider_on_bike, lone_rider, driver_in_car, sky_person]
+    counts, kept = vd.count_boxes(names, boxes, rider_proxy=True)
+    assert counts == {"car": 1, "motorcycle": 2} and len(kept) == 3
+    counts, kept = vd.count_boxes(names, boxes, rider_proxy=False)
+    assert counts == {"car": 1, "motorcycle": 1} and len(kept) == 2  # persons never count
+    assert vd.count_boxes([], [], rider_proxy=True) == ({}, [])

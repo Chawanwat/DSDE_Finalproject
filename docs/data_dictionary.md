@@ -36,7 +36,7 @@ check_columns(df, DETECTIONS, "detections")   # ValueError listing the missing c
 |---|---|---|---|---|---|
 | manifest | `data/interim/manifest.parquet` | `ingest/build_manifest.py` | raw image | `path` | 61,319 |
 | quality | `data/interim/quality.parquet` | `clean/quality_checks.py` | raw image | `path` | 61,319 (60,168 `is_usable`) |
-| detection parts | `data/interim/detections_parts/<camera_id>.parquet` (+ `<camera_id>.json`: model, conf, classes, git_commit, machine, n_images) | `detect/vehicle_detection.py` (task 1) | usable image of one camera (`DETECTIONS` columns) | `path` | one file per camera, 100 files |
+| detection parts | `data/interim/detections_parts/<camera_id>.parquet` (+ `<camera_id>.json`: model, conf, iou, imgsz, classes, rider_proxy, git_commit, machine, n_images) | `detect/vehicle_detection.py` (task 1) | usable image of one camera (`DETECTIONS` columns) | `path` | one file per camera, 100 files |
 | detections | `data/processed/detections.parquet` (+ `detections.json`: settings, commits, machines, counts) | `vehicle_detection.py --merge` (task 1) | usable image | `path` | 60,168 |
 | traffic_features | `data/processed/traffic_features.parquet` | `analysis/build_features.py` (task 3) | usable image | `path` | 60,168 (same rows as detections) |
 | camera_sensitivity | `data/processed/camera_sensitivity.parquet` | `analysis/rain_sensitivity.py` (task 4) | camera | `camera_id` | 100 |
@@ -77,9 +77,9 @@ Per-stage contracts with examples and "done" checks: the README of each task fol
 | Column | Type | Meaning |
 |---|---|---|
 | path, camera_id, captured_at | | Carried over from quality |
-| car, motorcycle, bus, truck | int | YOLO detections per class (0 if none) |
+| car, motorcycle, bus, truck | int | YOLO detections per class (0 if none). `motorcycle` also counts lone riders (a `person` box overlapping no vehicle box, `detect.rider_proxy`); persons are never counted otherwise |
 | total | int | Sum of vehicle classes |
-| occupancy | float | Share (0–1) of the image covered by vehicle boxes (union, overlaps counted once). Congestion proxy: frames are ~10 min apart, so speed cannot be measured. See `detect/occupancy.py` |
+| occupancy | float | Share (0–1) of the image covered by vehicle boxes, lone-rider boxes included (union, overlaps counted once). Congestion proxy: frames are ~10 min apart, so speed cannot be measured. See `detect/occupancy.py` |
 
 ## traffic_features = detections +
 | Column | Type | Meaning |

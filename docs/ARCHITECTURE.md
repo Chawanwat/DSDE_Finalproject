@@ -360,7 +360,7 @@ merges the detection parts (`src/bkk_cctv/detect/README.md`), then uploads `data
 | Issue | Impact | Mitigation |
 |---|---|---|
 | Processed data isn't versioned | Teammates may analyze different pipeline versions | Share Parquet via one Drive folder; note the commit hash in the folder name. Use DVC only if this becomes painful |
-| YOLO over 61k images is slow on laptops | Detection becomes the bottleneck | ~1.5 h on a Mac M4 CPU. Per-camera parts in `interim/detections_parts/` (resume), `--shard i/n` splits cameras across machines, `--merge` checks and writes the shared `detections.parquet` |
+| YOLO over 61k images is slow on laptops | Detection becomes the bottleneck | ~1.9 h on a Mac M4 CPU (yolo26s, measured full run). Per-camera parts in `interim/detections_parts/` (resume), `--shard i/n` splits cameras across machines, `--merge` checks and writes the shared `detections.parquet` |
 | Full re-run on every pipeline execution | Wasted time when only new images arrive | Detection resumes per camera (`interim/detections_parts/`); image-level increments are not supported. Don't run the full pipeline after the merge: it rebuilds `quality.parquet` before re-merging |
 | Filename parsing relies on `…_<YYYYMMDD>_<HHMMSS>.jpg` | A new naming scheme breaks `captured_at` | Unparseable files are dropped with a warning; unit test in `tests/unit/test_manifest.py` |
 | CI skips the heavy stages | Detection code isn't exercised by CI | Acceptable for a course project; test detection manually on a small sample |

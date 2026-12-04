@@ -6,6 +6,38 @@ Task split: `project.md` §7. Rules for every table: `camera_id` is **str**, tim
 **tz-aware Asia/Bangkok**. The dashboard picks up a real file only if it has every contract column
 (names only; dtype / tz are not checked, so run the done check below first).
 
+## Data prep (`data_prep.py`) — run after detection
+
+```bash
+docker compose run --rm --no-deps detect python -m bkk_cctv.analysis.data_prep   # ~10 s
+```
+
+| | File | Content |
+|---|---|---|
+| **Reads** | `data/interim/quality.parquet`, `data/processed/detections.parquet` | |
+| **Writes** | `data/interim/prep_flags.parquet` | 1 row per usable image (60,168; same `path` values as detections): `path, camera_id, captured_at, slot` (10-min floor) + bool flags below |
+| | `reports/data_prep/coverage_by_camera.csv`, `camera_hour_coverage.csv`, `short_camera_days.csv`, `summary.md` | coverage, gaps, frozen camera-days, funnel, caveats |
+| | `reports/figures/03_data_funnel.png`, `04_coverage_heatmap.png`, `05_hourly_profile.png` (+ `.csv`) | slide figures |
+
+| Flag | Rule | Effect |
+|---|---|---|
+| `is_night` | hour ≥ 19 or < 6 (team decision) | excluded |
+| `hour_complete` | ≥ 4 usable images in the camera-hour (6 expected) | excluded if False |
+| `in_analysis` | `not is_night and hour_complete` (51,398 images) | **filter on this** |
+| `is_dusk` | 18:30–18:59, light falls and counts drop | flag only (sensitivity check) |
+| `camera_low_quality` | camera < 90 % usable images (5 cameras, frozen feeds) | flag only |
+| `count_outlier` | per-camera robust z of `total` > 8 (6 images, real rush-hour scenes) | flag only |
+
+Task 3 (build_features) can add the flags without changing the `DASHBOARD_FEATURES` contract:
+```python
+flags = pd.read_parquet(p["interim"] / "prep_flags.parquet")
+f = f.merge(flags.drop(columns=["camera_id", "captured_at"]), on="path", how="left", validate="1:1")
+analysis = f[f["in_analysis"]]
+```
+Keep all 60,168 rows in `traffic_features.parquet` (the dashboard expects them) and filter on
+`in_analysis` in the analysis (task 4). Note: no images exist 21:01–06:00, and on 27 Aug 06:00–08:59 almost
+no usable images (all cameras; 102 usable of ~1,800 expected).
+
 ## Task 3 — build_features (`build_features.py`)
 
 | | From / to | File | Format |

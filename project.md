@@ -85,7 +85,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 
 ## 7. แบ่งงาน (2026-12-04, ส่ง 6 ธ.ค.)
 
-**ก่อนแจกงาน (งาน 0):** commit งานที่ค้างอยู่ทั้งหมดก่อน (occupancy, dashboard, OSM roads, การลบ flood) ทุกคนจะได้แยก branch จากโค้ดเวอร์ชันเดียวกัน และเพิ่มสัญญาคอลัมน์ `WEATHER` / `HOLIDAYS` ใน `schemas.py` ให้เสร็จในครั้งเดียว หลังจากนั้นล็อก `schemas.py` + `docs/data_dictionary.md` ให้แก้ได้คนเดียว ถ้าใครต้องเพิ่มคอลัมน์ให้แจ้งก่อน
+**ก่อนแจกงาน (งาน 0):** commit งานที่ค้างอยู่ทั้งหมดก่อน (occupancy, dashboard, OSM roads, การลบ flood) ทุกคนจะได้แยก branch จากโค้ดเวอร์ชันเดียวกัน และสัญญาคอลัมน์ `WEATHER` / `HOLIDAYS` (ร่างใส่ใน `schemas.py` แล้ว 2026-12-04 ตรวจ/ปรับให้เสร็จในครั้งเดียว) หลังจากนั้นล็อก `schemas.py` + `docs/data_dictionary.md` ให้แก้ได้คนเดียว ถ้าใครต้องเพิ่มคอลัมน์ให้แจ้งก่อน
 
 | # | งาน | ใช้ข้อมูลอะไร (มีแล้ววันนี้) | ต้องได้ output อะไร | ไฟล์ที่แก้ (ไม่ซ้ำคนอื่น) |
 |---|---|---|---|---|
@@ -95,6 +95,8 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | 4 | **Rain sensitivity analysis**: ย้าย `camera_sensitivity` จาก `dashboard/core/mock.py` ไปเป็นโมดูลจริง แล้วทำ notebook: baseline (กล้อง × ชั่วโมง × weekday/weekend), score, t-test + FDR (Benjamini–Hochberg), ก่อน/ระหว่าง/หลังฝน, congestion จาก occupancy (ใช้ `congestion.py` ที่มีอยู่แล้ว) | `mock.mock_features()` (คอลัมน์เดียวกับของจริง) | `data/processed/camera_sensitivity.parquet` ตาม `CAMERA_SENSITIVITY` + กราฟใน `reports/figures/` | `analysis/rain_sensitivity.py`, `notebooks/`, `tests/unit/test_rain_sensitivity.py` |
 | 5 | **Dashboard ต่อข้อมูลจริง**: พอไฟล์จากงาน 1/3/4 ออกมา ตรวจว่าทุกหน้าโหลดของจริง (ไม่มี badge "Mock data") แผนที่ถนนสี/hex เขตถูกต้อง แล้วเก็บภาพหน้าจอให้สไลด์ | dashboard ตอนนี้ (mock) + `camera_roads.csv` (มีแล้ว) | dashboard ที่ใช้ข้อมูลจริง + ภาพหน้าจอใน `reports/figures/` | `dashboard/` |
 | 6 | **Presentation**: สไลด์, architecture diagram, สคริปต์และวิดีโอ 15 นาที, โฟลเดอร์ Drive, โพสต์ Discord, README สุดท้าย | dashboard (ภาพหน้าจอใช้ mock วางไว้ก่อน แล้วเปลี่ยนเป็นของจริงจากงาน 5) + `docs/ARCHITECTURE.md` | สไลด์ PDF + วิดีโอ | `reports/`, `README.md`, `docs/ARCHITECTURE.md` |
+
+README ของแต่ละงาน (รับอะไร / ส่งอะไร / format / วิธีเช็คว่าเสร็จ): งาน 0 → `docs/data_dictionary.md` · งาน 1 → `src/bkk_cctv/detect/README.md` · งาน 2 → `src/bkk_cctv/scrape/README.md` · งาน 3 → `src/bkk_cctv/analysis/README.md` · งาน 4 → `src/bkk_cctv/analysis/README.md` + `notebooks/README.md` · งาน 5 → `dashboard/README.md` · งาน 6 → `reports/README.md`
 
 ลำดับที่ต้องรอกัน: 1 + 2 → 3 → 4 → 5 → 6 แต่ทุกงานเริ่มได้ทันทีด้วยข้อมูลปลอม/mock ที่คอลัมน์ตรงกับ `schemas.py`
 

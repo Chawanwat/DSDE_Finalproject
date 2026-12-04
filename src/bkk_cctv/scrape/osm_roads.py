@@ -213,17 +213,14 @@ def build_segments(raw: dict, cameras: pd.DataFrame) -> pd.DataFrame:
 def _rows(run, cid, part_no, inv, name, highway, snap_m) -> list[dict]:
     if len(run) < 2:
         return []
+    # a run is one style: core if most of its points are core
+    style = sum(bool(core) for _, _, core in run) * 2 >= len(run)
     out = []
-    for seq, (x, y, core) in enumerate(run):
+    for seq, (x, y, _) in enumerate(run):
         lat, lon = inv(x, y)
         out.append({"camera_id": cid, "part": part_no, "seq": seq, "latitude": round(lat, 6),
-                    "longitude": round(lon, 6), "core": bool(run[-1][2] if seq == len(run) - 1
-                                                            else core),
+                    "longitude": round(lon, 6), "core": style,
                     "road": name, "highway": highway, "snap_m": round(snap_m, 1)})
-    # a run is one style: core if most of its points are core
-    style = sum(r["core"] for r in out) * 2 >= len(out)
-    for r in out:
-        r["core"] = style
     return out
 
 

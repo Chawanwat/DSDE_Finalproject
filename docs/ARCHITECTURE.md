@@ -103,7 +103,8 @@ DSDE_Finalproject/
 │       ├── clean/               │ Component 1: Data Engineering
 │       │   └── quality_checks.py│
 │       ├── detect/              │
-│       │   └── vehicle_detection.py
+│       │   ├── vehicle_detection.py
+│       │   └── occupancy.py     share of the frame covered by vehicle boxes
 │       ├── pipeline/            │
 │       │   └── flow.py          ┘
 │       ├── stream/              Kafka producer/consumer helpers
@@ -114,10 +115,13 @@ DSDE_Finalproject/
 │       │   ├── holidays.py
 │       │   └── osm_roads.py
 │       └── analysis/            Component 2: Data Science
-│           └── build_features.py
+│           ├── build_features.py
+│           └── congestion.py    occupancy → free / busy / jammed per camera
 │
-├── dashboard/
-│   └── app.py                   Component 3: Streamlit BI dashboard
+├── dashboard/                   Component 3: Streamlit BI dashboard
+│   ├── app.py                   entry point: navigation + sidebar filters
+│   ├── core/                    data loading, mock data, charts, maps, image viewer
+│   └── views/                   one file per page (see dashboard/README.md)
 │
 ├── notebooks/                   EDA and experiments (Components 2 & 4)
 │   └── README.md

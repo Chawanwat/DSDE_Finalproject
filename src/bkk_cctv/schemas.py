@@ -14,6 +14,16 @@ VEHICLE_COLS = ["car", "motorcycle", "bus", "truck"]
 DETECTIONS = ["path", "camera_id", "captured_at", *VEHICLE_COLS, "total", "occupancy"]
 FEATURES = DETECTIONS + ["hour", "weekday"]
 
+# ---- External sources (scrape/, task 2) -------------------------------------
+# data/external/weather.parquet: one row per camera per hour (Open-Meteo archive)
+# time = START of the hour, tz-aware Asia/Bangkok, so it joins on captured_at.dt.floor("h").
+# rain_mm = mm of rain in that hour (Open-Meteo end-of-hour sum shifted -1 h); temperature_c
+# and cloud_cover_pct = instantaneous values at `time` (not shifted).
+WEATHER = ["camera_id", "time", "rain_mm", "temperature_c", "cloud_cover_pct"]
+# data/external/holidays.parquet: one row per Thai public holiday (may be empty).
+# date = calendar date, naive midnight (the one non-tz-aware column; see data_dictionary.md)
+HOLIDAYS = ["date", "name"]
+
 # ---- Tables the dashboard reads (target contracts) -------------------------
 # The dashboard falls back to mock data until a real file with these columns
 # exists. When build_features / the analysis notebook produce them, keep the

@@ -3,7 +3,7 @@
 | Table              | Real file                                   | Made by                  |
 |--------------------|---------------------------------------------|--------------------------|
 | features           | data/processed/traffic_features.parquet     | analysis/build_features  |
-| sensitivity        | data/processed/camera_sensitivity.parquet   | analysis notebook        |
+| sensitivity        | data/processed/camera_sensitivity.parquet   | analysis (task 4)        |
 | cameras            | data/reference/cctv_info.csv                | given (always real)      |
 | images             | data/interim/quality.parquet (+ features)   | clean/quality_checks     |
 

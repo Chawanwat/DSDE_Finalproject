@@ -46,7 +46,7 @@ pio.templates.default = "plotly_white+bkk"
 # Map: never let the mouse wheel zoom the map (it hijacked page scrolling and
 # zoomed out to Nakhon Nayok / Chon Buri), and drop the busy modebar.
 MAP_CONFIG = {"scrollZoom": False, "displayModeBar": False}
-# Zoomable maps: wheel + zoom buttons, but map.bounds (see map_layout) keeps the view
+# Zoomable maps: wheel + zoom buttons, but map.bounds (map_layout / maps.hourly_map) keeps the view
 # inside the camera area ± MAP_PAD, so it can no longer drift off to other provinces
 MAP_ZOOM_CONFIG = {"scrollZoom": True, "displayModeBar": True, "displaylogo": False,
                    "modeBarButtonsToRemove": ["toImage"]}

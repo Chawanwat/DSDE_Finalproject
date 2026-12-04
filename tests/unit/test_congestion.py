@@ -15,6 +15,22 @@ def test_occupancy_counts_overlap_once():
     one = box_occupancy([[0, 0, 0.5, 0.5]])
     assert one == pytest.approx(0.25)
     assert box_occupancy([[0, 0, 0.5, 0.5], [0, 0, 0.5, 0.5]]) == pytest.approx(one)
+    # partial overlap: 0.25 + 0.25 - 0.0625
+    assert box_occupancy([[0, 0, 0.5, 0.5], [0.25, 0.25, 0.75, 0.75]]) == pytest.approx(0.4375)
+
+
+@pytest.mark.parametrize("size", [0.02, 0.03, 0.04])
+def test_occupancy_small_off_grid_boxes_are_exact(size):
+    # far-away vehicles: small boxes whose edges do not sit on any grid line
+    rng = np.random.default_rng(0)
+    for x, y in rng.uniform(0, 1 - size, (50, 2)):
+        assert box_occupancy([[x, y, x + size, y + size]]) / size**2 == pytest.approx(1.0)
+    assert box_occupancy([[0.101, 0.101, 0.121, 0.121]]) == pytest.approx(0.0004)
+
+
+def test_occupancy_ignores_empty_boxes_and_clips():
+    assert box_occupancy([[0.3, 0.3, 0.3, 0.6]]) == 0.0
+    assert box_occupancy([[-0.5, -0.5, 0.5, 0.5]]) == pytest.approx(0.25)
 
 
 def test_congestion_relative_to_own_camera():

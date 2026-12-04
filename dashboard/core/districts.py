@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from core.maps import SENS_LEVELS, level_code, level_color
+
 # code, English name, Thai name, zone, approx. centre (lat, lon)
 DISTRICTS = [
     # Central
@@ -76,6 +78,9 @@ DISTRICTS = [
 ]
 ZONES = ["Central", "North", "East", "South", "Thonburi N", "Thonburi S"]
 MIN_CAMERAS = 3          # fewer cameras: the district is drawn grey ("not enough data")
+FEW_CAMERAS = (f"1–{MIN_CAMERAS - 1} cameras (too few)", "#ffffff")
+FEW_PATTERN = dict(shape="/", fgcolor="#94a3b8", size=6, solidity=0.2)  # hatched
+NO_CAMERA = ("No camera", "#f6f7f9")
 _CELL = 0.045            # hexagon width in degrees of longitude (sets the grid size)
 _ROW = math.sqrt(3) / 2  # row spacing of a pointy-top hexagon grid (width = 1)
 
@@ -95,15 +100,15 @@ def _layout() -> pd.DataFrame:
 
     Districts nearest the city centre are placed first; each next one takes the
     free cell *touching the block* that is nearest its real position. So the map
-    has no holes and every district keeps roughly its compass direction.
+    is one connected shape (no island tiles; small gaps can stay at the edges) and
+    every district keeps roughly its compass direction.
     """
     t = TABLE.copy()
     lat0, lon0 = t["lat"].mean(), t["lon"].mean()
     k = math.cos(math.radians(lat0))
     gx = ((t["lon"] - lon0) * k / _CELL).to_numpy()         # target, in hex widths
     gy = ((t["lat"] - lat0) / _CELL).to_numpy()             # target, same units
-    centre = np.array([0.0, 0.0])
-    order = np.argsort(np.hypot(gx - centre[0], gy - centre[1]), kind="stable")
+    order = np.argsort(np.hypot(gx, gy), kind="stable")  # (0, 0) = mean of the centres
     taken: dict[tuple[int, int], int] = {}
     for i in order:
         if taken:
@@ -158,21 +163,20 @@ def _hexagon(x: float, y: float, r: float = 0.5 / math.cos(math.pi / 6) * 0.96):
 def hex_map(summary: pd.DataFrame, ink: str, height: int = 560) -> go.Figure:
     """Hexagon tile map: each district coloured by the level of its mean Δ % (SENS_LEVELS).
 
-    Districts with fewer than MIN_CAMERAS cameras are grey ("not enough data").
+    Districts with fewer than MIN_CAMERAS cameras are hatched ("not enough data"),
+    districts with no camera are a flat very light grey.
     customdata = district code on the label trace, for click-through.
     """
-    from core.maps import SENS_LEVELS, level_code, level_color
-
     fig = go.Figure()
     codes = level_code(summary["mean_pct"], SENS_LEVELS)
-    none = ("Not enough cameras", "#e9ecef")
     for row, code in zip(summary.itertuples(), codes, strict=True):
         xs, ys = _hexagon(row.x, row.y)
-        fill = ("#f6f7f9" if row.n_cams == 0 else none[1]) if code == 0 \
-            else level_color(code, SENS_LEVELS, none)
+        few = code == 0 and row.n_cams > 0
+        fill = (FEW_CAMERAS[1] if few else NO_CAMERA[1]) if code == 0 \
+            else level_color(code, SENS_LEVELS, FEW_CAMERAS)
         fig.add_trace(go.Scatter(x=xs, y=ys, fill="toself", fillcolor=fill, mode="lines",
                                  line=dict(color="white", width=2), hoverinfo="skip",
-                                 showlegend=False))
+                                 fillpattern=FEW_PATTERN if few else None, showlegend=False))
 
     hover = np.where(
         summary["mean_pct"].isna(),
@@ -183,7 +187,7 @@ def hex_map(summary: pd.DataFrame, ink: str, height: int = 560) -> go.Figure:
         + "<br>" + summary["n_cams"].astype(str) + " cameras · mean Δ "
         + summary["mean_pct"].map("{:+.1f}%".format) + "<br>"
         + (summary["share_up"] * 100).map("{:.0f}% of cameras busier in rain".format))
-    dark = np.isin(codes, [4, 5])  # strong colours: white label
+    dark = codes >= len(SENS_LEVELS) - 1  # the two strongest colours: white label
     fig.add_trace(go.Scatter(
         x=summary["x"], y=summary["y"], mode="markers+text", showlegend=False,
         text=summary["district"], customdata=summary["district"], hovertext=hover,
@@ -193,9 +197,18 @@ def hex_map(summary: pd.DataFrame, ink: str, height: int = 560) -> go.Figure:
         marker=dict(size=38, color="rgba(255,255,255,0.01)"),
         selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1))))
     # Legend: one square per level (the hexagons are shapes, not a colour axis)
-    for label, color in [(lab, c) for _, lab, c in SENS_LEVELS] + [none]:
-        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=label,
-                                 marker=dict(size=12, symbol="square", color=color)))
+    def swatch(label: str, color: str) -> go.Scatter:
+        return go.Scatter(x=[None], y=[None], mode="markers", name=label,
+                          marker=dict(size=12, symbol="square", color=color,
+                                      line=dict(color="#cbd5e1", width=1)))
+
+    for _, label, color in SENS_LEVELS:
+        fig.add_trace(swatch(label, color))
+    # "too few" is hatched (not a flat grey) so it cannot be mistaken for "Little change"
+    fig.add_trace(go.Scatter(x=[None], y=[None], mode="lines", fill="toself", name=FEW_CAMERAS[0],
+                             fillcolor=FEW_CAMERAS[1], fillpattern=FEW_PATTERN,
+                             line=dict(color="#cbd5e1", width=1)))
+    fig.add_trace(swatch(*NO_CAMERA))
     fig.update_layout(
         height=height, margin=dict(l=0, r=0, t=40, b=0),
         legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0, font=dict(size=12)),

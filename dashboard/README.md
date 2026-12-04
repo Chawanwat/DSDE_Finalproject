@@ -1,7 +1,25 @@
-# Dashboard (Component 3: BI)
+# Task 5 — Dashboard on real data (Component 3: BI)
 
 Streamlit app, 3 pages. **Runs now on mock data**, and switches to real data
 on its own once the pipeline writes the real files (see "Data" below).
+Task split: `project.md` §7. Column contracts: `bkk_cctv/schemas.py` and
+[`docs/data_dictionary.md`](../docs/data_dictionary.md).
+
+| | From / to | File | Format |
+|---|---|---|---|
+| **Receives** | Task 3 | `data/processed/traffic_features.parquet` | `DASHBOARD_FEATURES`, 1 row per usable image |
+| | Task 4 | `data/processed/camera_sensitivity.parquet` | `CAMERA_SENSITIVITY`, 1 row per camera |
+| | done (Component 1, `osm_roads`) | `data/interim/quality.parquet`, `data/reference/camera_roads.csv`, `cctv_info.csv` | `QUALITY`, road points, cameras |
+| **Hands over** | Task 6 | `reports/figures/2x_dashboard_*.png` | PNG 1920 px wide, see [`reports/README.md`](../reports/README.md) |
+
+**Mock → real switch rule:** each table is loaded from its real file only if the file
+exists **and** has every column of its contract; otherwise that table stays mock.
+`camera_id` must be str and `captured_at` tz-aware Asia/Bangkok; `path` in
+`traffic_features` must equal `path` in `quality.parquet` (images ↔ counts join).
+
+**Done check:** after `docker compose restart dashboard`, Overview → "Data sources" shows
+`real` for features and sensitivity, no page shows the orange "Mock data" badge, and a
+click on a map / timeline point opens images whose counts match the viewer.
 
 ```bash
 docker compose up -d dashboard          # http://localhost:8501
@@ -42,6 +60,8 @@ dashboard/
 │   ├── data.py       load_all(): real file if it exists, mock otherwise; image index
 │   ├── mock.py       mock data generator (delete when all tables are real)
 │   ├── ui.py         theme + plotly template, chart(), map fit, banner, filters + URL sync
+│   ├── maps.py       colour levels, camera dots, coloured road lines, animated hourly map
+│   ├── districts.py  50 Bangkok districts: nearest-centre assignment, hex tile map, zone t-test
 │   └── images.py     safe image paths, cached thumbnails, paged grid, viewer dialog
 └── views/            one file per page (not "pages/": that name makes Streamlit
     ├── overview.py   auto-list the files and skip app.py on deep links)
@@ -77,7 +97,7 @@ Icons: Material Symbols names from https://fonts.google.com/icons (no emoji).
 | Table (`data[...]`) | Real file | Produced by | Columns (contract in `bkk_cctv/schemas.py`) |
 |---|---|---|---|
 | `features` | `data/processed/traffic_features.parquet` | `analysis/build_features.py` | `DASHBOARD_FEATURES` |
-| `sensitivity` | `data/processed/camera_sensitivity.parquet` | analysis notebook | `CAMERA_SENSITIVITY` |
+| `sensitivity` | `data/processed/camera_sensitivity.parquet` | `analysis/rain_sensitivity.py` + notebook (task 4) | `CAMERA_SENSITIVITY` |
 | roads (`load_roads()`) | `data/reference/camera_roads.csv` | `scrape/osm_roads.py` | camera_id, part, seq, latitude, longitude, core |
 | `cameras` | `data/reference/cctv_info.csv` | given | always real |
 | `images` | `data/interim/quality.parquet` (+ counts/rain from `features`) | `clean/quality_checks.py` | `QUALITY` |

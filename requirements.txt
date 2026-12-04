@@ -52,8 +52,9 @@ shapely>=2.0
 folium>=0.16
 
 # ---------- Component 3: BI Dashboard ----------
-streamlit>=1.50            # plotly_chart(width="stretch") needs a recent release
-plotly>=5.22
+streamlit>=1.67          # tested version: segmented_control/pills persist_state, dialog on_dismiss,
+                         # horizontal containers, plotly_chart(width="stretch", on_select=...)
+plotly>=7.1              # tested version: Scattermap (MapLibre), map.bounds, animation frames
 pydeck>=0.9              # map layers in Streamlit
 streamlit-folium>=0.20
 

@@ -139,7 +139,7 @@ def one_camera_day() -> None:
     fig.add_bar(x=x, y=one["rain_mm"], name="Rain (mm/h)", marker_color=ACCENT_LIGHT,
                 secondary_y=True)
     for col, color, width in [("car", ACCENT, 1), ("motorcycle", MUTED, 1), ("total", INK, 2)]:
-        fig.add_trace(go.Scatter(x=x, y=one[col], name=col, mode="lines+markers",
+        fig.add_trace(go.Scatter(x=x, y=one[col], name=col.capitalize(), mode="lines+markers",
                                  marker=dict(size=4), line=dict(color=color, width=width)),
                       secondary_y=False)
     fig.update_layout(height=360, margin=dict(t=30), hovermode="closest")
@@ -225,12 +225,16 @@ def sensitivity_section() -> None:
                                      on="camera_id", how="left")
     if st.session_state.get("ri_mapview") not in MAP_VIEWS:
         st.session_state["ri_mapview"] = "districts"
-    c1, c2 = st.columns(2)
+    c1, c2 = st.columns([3, 2])  # wide enough for "By camera" at 900 px
     with c1:
         mode = st.segmented_control("View", list(MAP_VIEWS), format_func=MAP_VIEWS.get,
                                     key="ri_mapview", required=True, persist_state="session")
-    min_n = c2.slider("Min. rainy images per camera", 0, int(sens["n_rain"].max()), 10,
-                      key="ri_min_n")
+    n_max = int(sens["n_rain"].max()) if len(sens) else 0
+    if n_max > 0:  # default 10, but never above the data (sparse real rain)
+        min_n = c2.slider("Min. rainy images per camera", 0, n_max, min(10, n_max), key="ri_min_n")
+    else:
+        min_n = 0
+        c2.caption("No camera has rainy images yet.")
     view = sens[sens["n_rain"] >= min_n]
     if view.empty:
         empty_state("No camera has that many rainy images. Lower the minimum.")
@@ -278,7 +282,10 @@ def district_view(view: pd.DataFrame, cameras: pd.DataFrame) -> None:
                 image_results(usable_images(in_d["camera_id"]), images, names,
                               key="ri_hex_imgs", group_by_camera=True, mock=MOCK)
 
-    st.markdown("**By zone** (enough cameras per zone for a test)")
+    st.markdown("**By zone**")
+    st.caption(f"Zones group districts, so most have enough cameras for a test: one-sample "
+               f"t-test of the camera means against 0 (p-value only with ≥ {districts.MIN_CAMERAS} "
+               "cameras).")
     st.dataframe(districts.zone_table(view, cameras), hide_index=True, width="stretch",
                  column_config={
                      "zone": "Zone", "n_cams": "Cameras",

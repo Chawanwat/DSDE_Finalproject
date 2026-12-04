@@ -96,7 +96,7 @@ ruff check src tests dashboard && pytest
 
 Each stage also runs on its own with `python -m bkk_cctv.<stage>.<module>`
 (see [SETUP.md](SETUP.md)). No API keys are needed so far: Open-Meteo, the
-Google holiday calendar and Traffy Fondue are all public.
+holiday API and OpenStreetMap (Overpass) are all public.
 
 ## Status (2026-11-24)
 
@@ -104,9 +104,9 @@ Google holiday calendar and Traffy Fondue are all public.
 |---|---|
 | Download, manifest, quality checks | Done; run on all 61k images |
 | Vehicle detection (YOLO) | Works; full run should be on Colab GPU |
-| Scrapers (`weather`, `holidays`, `source3` = Traffy Fondue) | Stubs |
+| Scrapers | `osm_roads` (OpenStreetMap) done; `weather`, `holidays` stubs |
 | Features (`build_features`) | Adds only `hour` / `weekday`; no camera or weather join yet |
-| Dashboard | 5 pages on mock data; switches to real data automatically ([dashboard/README.md](dashboard/README.md)) |
+| Dashboard | 3 pages on mock data; switches to real data automatically ([dashboard/README.md](dashboard/README.md)) |
 
 `pipeline.flow` has not been run end to end on the full dataset yet (the YOLO
 step on CPU is slow for 61k images), and its output has no rain columns yet. Details and TODO:

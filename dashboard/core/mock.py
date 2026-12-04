@@ -2,7 +2,7 @@
 
 Real: camera ids, capture times and usable-image flags (data/interim/quality.parquet),
 camera names and coordinates (data/reference/cctv_info.csv).
-Random (seeded): vehicle counts, hourly rain, flood reports.
+Random (seeded): vehicle counts, coverage (occupancy) and hourly rain.
 
 Every table here has exactly the columns of the real contract in
 bkk_cctv.schemas, so replacing a mock table with the real file needs no
@@ -14,7 +14,6 @@ import pandas as pd
 from bkk_cctv.schemas import (
     CAMERA_SENSITIVITY,
     DASHBOARD_FEATURES,
-    FLOOD_REPORTS,
     VEHICLE_COLS,
 )
 
@@ -85,37 +84,15 @@ def mock_features(quality: pd.DataFrame, cameras: pd.DataFrame) -> pd.DataFrame:
     for i, col in enumerate(VEHICLE_COLS):
         df[col] = split[:, i]
     df["total"] = total
+    # Coverage grows with the count but saturates (boxes overlap when traffic is packed);
+    # per-camera view size makes the same count cover more or less of the picture
+    view = df["camera_id"].map(pd.Series(rng.uniform(0.6, 1.4, len(cam_ids)), index=cam_ids))
+    occ = 0.55 * (1 - np.exp(-total / (35 * view.to_numpy())))
+    df["occupancy"] = np.clip(occ * rng.normal(1, 0.12, len(df)), 0, 1).round(4)
     return df[DASHBOARD_FEATURES].reset_index(drop=True)
 
 
-def mock_flood_reports(cameras: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
-    """Flood complaints clustered around a few cameras, filed during rain."""
-    rng = np.random.default_rng(SEED + 1)
-    rainy_times = features.loc[features["is_raining"], "captured_at"]
-    hotspots = cameras.sample(15, random_state=SEED)
-    rows = []
-    for _, cam in hotspots.iterrows():
-        for _ in range(rng.integers(2, 7)):
-            rows.append((cam["latitude"] + rng.normal(0, 0.002),
-                         cam["longitude"] + rng.normal(0, 0.002)))
-    for _ in range(25):  # scattered reports elsewhere in Bangkok
-        rows.append((rng.uniform(13.65, 13.92), rng.uniform(100.42, 100.72)))
-    out = pd.DataFrame(rows, columns=["latitude", "longitude"])
-    out["report_id"] = [f"MOCK-{i:04d}" for i in range(len(out))]
-    out["reported_at"] = rainy_times.sample(len(out), replace=True, random_state=SEED).to_numpy()
-    out["description"] = rng.choice(["น้ำท่วมขัง", "ท่อระบายน้ำอุดตัน", "น้ำท่วมถนน"], len(out))
-    return out[FLOOD_REPORTS]
-
-
-def haversine_m(lat1, lon1, lat2, lon2):
-    lat1, lon1, lat2, lon2 = map(np.radians, (lat1, lon1, lat2, lon2))
-    a = (np.sin((lat2 - lat1) / 2) ** 2
-         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
-    return 2 * 6_371_000 * np.arcsin(np.sqrt(a))
-
-
-def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame,
-                       floods: pd.DataFrame, near_m: float = 500) -> pd.DataFrame:
+def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame) -> pd.DataFrame:
     """Rain sensitivity per camera vs its own dry baseline.
 
     A first version of the real analysis: baseline = mean vehicles for the same
@@ -140,8 +117,4 @@ def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame,
                      "sensitivity_pct": (r_rain.mean() - r_dry.mean()) * 100, "p_value": p})
     out = cameras[["camera_id", "location_en", "latitude", "longitude"]].merge(
         pd.DataFrame(rows), on="camera_id", how="inner")
-
-    d = haversine_m(out["latitude"].to_numpy()[:, None], out["longitude"].to_numpy()[:, None],
-                    floods["latitude"].to_numpy()[None, :], floods["longitude"].to_numpy()[None, :])
-    out["near_flood"] = d.min(axis=1) <= near_m
     return out[CAMERA_SENSITIVITY]

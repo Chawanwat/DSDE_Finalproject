@@ -4,7 +4,6 @@
 |--------------------|---------------------------------------------|--------------------------|
 | features           | data/processed/traffic_features.parquet     | analysis/build_features  |
 | sensitivity        | data/processed/camera_sensitivity.parquet   | analysis notebook        |
-| flood              | data/external/flood_reports.parquet         | scrape/source3 (Traffy)  |
 | cameras            | data/reference/cctv_info.csv                | given (always real)      |
 | images             | data/interim/quality.parquet (+ features)   | clean/quality_checks     |
 
@@ -16,8 +15,9 @@ import pandas as pd
 import streamlit as st
 
 from bkk_cctv.config import load_config
-from bkk_cctv.schemas import CAMERA_SENSITIVITY, DASHBOARD_FEATURES, FLOOD_REPORTS, VEHICLE_COLS
+from bkk_cctv.schemas import CAMERA_SENSITIVITY, DASHBOARD_FEATURES, VEHICLE_COLS
 from core import mock
+from core.districts import assign_districts
 
 # Image quality status shown in the Image explorer, derived from the quality flags
 # (first matching rule wins). A filter model only: nothing here is user-editable.
@@ -29,9 +29,9 @@ def _paths() -> dict:
     return {
         "features": p["processed"] / "traffic_features.parquet",
         "sensitivity": p["processed"] / "camera_sensitivity.parquet",
-        "flood": p["external"] / "flood_reports.parquet",
         "cameras": p["reference"] / "cctv_info.csv",
         "quality": p["interim"] / "quality.parquet",
+        "roads": p["reference"] / "camera_roads.csv",
     }
 
 
@@ -51,12 +51,21 @@ def load_cameras() -> pd.DataFrame:
     # 1 camera has no English name and 4 say "connect BMAcctv": use the Thai name
     bad = cams["location_en"].isna() | cams["location_en"].eq("connect BMAcctv")
     cams.loc[bad, "location_en"] = cams.loc[bad, "location"]
-    return cams
+    return assign_districts(cams)  # + district / district_en / zone (nearest centre)
+
+
+@st.cache_data(show_spinner="Loading roads…")
+def load_roads() -> pd.DataFrame | None:
+    """Road piece each camera watches (scrape/osm_roads.py); None if not built yet."""
+    path = _paths()["roads"]
+    if not path.exists():
+        return None
+    return pd.read_csv(path, dtype={"camera_id": str})
 
 
 @st.cache_data(show_spinner="Loading data…")
 def load_all() -> dict:
-    """Return {"features", "sensitivity", "flood", "cameras", "source"}.
+    """Return {"features", "sensitivity", "cameras", "images", "source"}.
 
     source maps each table name to "real" or "mock".
     """
@@ -71,19 +80,14 @@ def load_all() -> dict:
         features = mock.mock_features(quality, cams)
     features["camera_id"] = features["camera_id"].astype(str)
 
-    flood = _real(p["flood"], FLOOD_REPORTS)
-    source["flood"] = "real" if flood is not None else "mock"
-    if flood is None:
-        flood = mock.mock_flood_reports(cams, features)
-
     sens = _real(p["sensitivity"], CAMERA_SENSITIVITY)
     source["sensitivity"] = "real" if sens is not None else "mock"
     if sens is None:
-        sens = mock.camera_sensitivity(features, cams, flood)
+        sens = mock.camera_sensitivity(features, cams)
     sens["camera_id"] = sens["camera_id"].astype(str)
 
-    return {"features": features, "sensitivity": sens, "flood": flood,
-            "cameras": cams, "images": build_images(quality, features), "source": source}
+    return {"features": features, "sensitivity": sens, "cameras": cams,
+            "images": build_images(quality, features), "source": source}
 
 
 def build_images(quality: pd.DataFrame | None, features: pd.DataFrame) -> pd.DataFrame:

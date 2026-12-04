@@ -15,9 +15,8 @@ ACCENT_LIGHT = "#93c5fd"
 INK = "#1f2933"
 MUTED = "#64748b"
 GRID = "#eef0f3"
-FLOOD = "#dc2626"           # only for flood reports (a real alarm colour)
 TZ = "Asia/Bangkok"
-MAP_PAD = 0.35              # degrees around the cameras: map pan limit / flood-report area
+MAP_PAD = 0.35              # degrees around the cameras: how far the maps can pan
 
 PHASE_ORDER = ["before", "during", "after", "dry"]
 PHASE_LABELS = {"before": "Before rain", "during": "During rain",
@@ -47,17 +46,22 @@ pio.templates.default = "plotly_white+bkk"
 # Map: never let the mouse wheel zoom the map (it hijacked page scrolling and
 # zoomed out to Nakhon Nayok / Chon Buri), and drop the busy modebar.
 MAP_CONFIG = {"scrollZoom": False, "displayModeBar": False}
+# Zoomable maps: wheel + zoom buttons, but map.bounds (see map_layout) keeps the view
+# inside the camera area ± MAP_PAD, so it can no longer drift off to other provinces
+MAP_ZOOM_CONFIG = {"scrollZoom": True, "displayModeBar": True, "displaylogo": False,
+                   "modeBarButtonsToRemove": ["toImage"]}
 CHART_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]}
 
 
-def chart(fig, key: str | None = None, selectable: bool = False, is_map: bool = False):
+def chart(fig, key: str | None = None, selectable: bool = False, is_map: bool = False,
+          zoomable: bool = False):
     """st.plotly_chart with the shared template (Streamlit's own theme off).
 
     selectable=True: a click on a point/bar reruns the page and returns the
     selection event (kept in session state under ``key``).
     """
-    kw = dict(width="stretch", theme=None, key=key,
-              config=MAP_CONFIG if is_map else CHART_CONFIG)
+    config = (MAP_ZOOM_CONFIG if zoomable else MAP_CONFIG) if is_map else CHART_CONFIG
+    kw = dict(width="stretch", theme=None, key=key, config=config)
     if selectable:
         kw.update(on_select="rerun", selection_mode="points")
     return st.plotly_chart(fig, **kw)

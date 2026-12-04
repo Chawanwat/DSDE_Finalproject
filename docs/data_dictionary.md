@@ -36,12 +36,14 @@ Every table passed between pipeline stages. Column lists are enforced in code by
 | path, camera_id, captured_at | | Carried over from quality |
 | car, motorcycle, bus, truck | int | YOLO detections per class (0 if none) |
 | total | int | Sum of vehicle classes |
+| occupancy | float | Share (0–1) of the image covered by vehicle boxes (union, overlaps counted once). Congestion proxy: frames are ~10 min apart, so speed cannot be measured. See `detect/occupancy.py` |
 
 ## traffic_features = detections +
 | Column | Type | Meaning |
 |---|---|---|
 | hour | int | 0–23 |
 | weekday | str | Monday … Sunday |
+| *(planned)* congestion, congestion_level | float, str | occupancy ÷ the camera's 95th-percentile occupancy; free / busy / jammed. `analysis/congestion.py` |
 | *(planned)* lat, lon, weather, is_holiday … | | Joined from `cctv_info.csv` and `data/external/` |
 
 ## cameras (`cctv_info.csv`)

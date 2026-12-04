@@ -1,12 +1,14 @@
 """Run YOLO on usable images and count vehicles per class.
 
 Reads data/interim/quality.parquet, writes data/processed/detections.parquet
-(one row per image: camera_id, captured_at, car, motorcycle, bus, truck, total).
+(one row per image: camera_id, captured_at, car, motorcycle, bus, truck, total,
+occupancy = share of the picture covered by vehicle boxes, see detect/occupancy.py).
 """
 import pandas as pd
 from ultralytics import YOLO
 
 from bkk_cctv.config import load_config, resolve
+from bkk_cctv.detect.occupancy import box_occupancy
 from bkk_cctv.schemas import DETECTIONS, VEHICLE_COLS, check_columns
 
 
@@ -30,7 +32,8 @@ def run_detection() -> pd.DataFrame:
         )
         for path, res in zip(batch, results, strict=True):
             names = [res.names[int(c)] for c in res.boxes.cls]
-            rows.append({"path": path, **pd.Series(names, dtype=str).value_counts().to_dict()})
+            rows.append({"path": path, **pd.Series(names, dtype=str).value_counts().to_dict(),
+                         "occupancy": box_occupancy(res.boxes.xyxyn.cpu().numpy())})
 
     counts = pd.DataFrame(rows)
     df = images[["path", "camera_id", "captured_at"]].merge(counts, on="path", how="left")
@@ -40,6 +43,7 @@ def run_detection() -> pd.DataFrame:
             df[col] = 0
     df[VEHICLE_COLS] = df[VEHICLE_COLS].fillna(0).astype(int)
     df["total"] = df[VEHICLE_COLS].sum(axis=1)
+    df["occupancy"] = df["occupancy"].fillna(0.0)
     check_columns(df, DETECTIONS, "detections")
     df.to_parquet(cfg["paths"]["processed"] / "detections.parquet", index=False)
     return df

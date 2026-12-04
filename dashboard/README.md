@@ -17,7 +17,7 @@ the running server). Theme and error settings: `.streamlit/config.toml` (project
 | Page | URL | What it shows |
 |---|---|---|
 | Overview | `/` | KPIs, week timeline rain vs traffic (**click a point → that hour's images**), day × hour heatmap, weekday vs weekend, vehicle mix, top sensitive cameras, data sources |
-| Rain impact | `/rain_impact` | Sections (switch at the top, kept in `?section=`): *Rain phases* (before / during / after / dry vs dry baseline, one camera one day — **click a point → that camera's images for the hour**), *Sensitivity map* (**click a camera → its images**), *Flood hotspots* |
+| Rain impact | `/rain_impact` | Sections (switch at the top, kept in `?section=`): *Rain phases* (before / during / after / dry vs dry baseline, one camera one day — **click a point → that camera's images for the hour**), *Traffic vs normal* (hour-by-hour map of coloured road pieces from OpenStreetMap, Play / slider, zoom; **click a camera → its images for that hour**), *Rain sensitivity* (hexagon district map or camera map, zone table; **click → images**) |
 | Image explorer | `/explorer` | Search frames by capture date / range, start–end capture time (default = the data's 06:00–21:01) and image quality; *Clear search* resets those three only (sidebar filters stay); results grouped by camera, 24 per page |
 
 Clicking any thumbnail opens the **image viewer** (dialog): full frame, camera, capture
@@ -55,7 +55,7 @@ Every page starts the same way:
 from core.data import load_all
 from core.ui import apply_filters, mock_banner, page_header
 
-data = load_all()          # dict: features, sensitivity, flood, cameras, images, source
+data = load_all()          # dict: features, sensitivity, cameras, images, source
 page_header("Title", "one-line caption")
 mock_banner(data, ["features"])        # small "Mock data" badge if that table is mock
 df = apply_filters(data["features"])   # sidebar camera / day type / rain phase
@@ -65,7 +65,7 @@ Charts: use `core.ui.chart(fig)` (shared template, Streamlit theme off). For a c
 chart: `event = chart(fig, key="...", selectable=True)` then `selected_points(event)`;
 show images with `core.images.image_results(rows, data["images"], names, key="...")`.
 Maps: `core.ui.map_layout(fig, lat, lon, height)` fits the view to the points and
-`chart(fig, is_map=True)` disables scroll-zoom. The fit runs in the browser
+`chart(fig, is_map=True)` disables scroll-zoom (`zoomable=True` turns on wheel + zoom buttons; `map.bounds` still keeps the view on Bangkok). The fit runs in the browser
 (`map.fitbounds="locations"`), so never draw a map inside `st.tabs` (hidden tab = wrong width).
 
 **Add a page:** create `views/<name>.py` with that header, then add one line
@@ -78,14 +78,14 @@ Icons: Material Symbols names from https://fonts.google.com/icons (no emoji).
 |---|---|---|---|
 | `features` | `data/processed/traffic_features.parquet` | `analysis/build_features.py` | `DASHBOARD_FEATURES` |
 | `sensitivity` | `data/processed/camera_sensitivity.parquet` | analysis notebook | `CAMERA_SENSITIVITY` |
-| `flood` | `data/external/flood_reports.parquet` | `scrape/source3.py` (Traffy) | `FLOOD_REPORTS` |
+| roads (`load_roads()`) | `data/reference/camera_roads.csv` | `scrape/osm_roads.py` | camera_id, part, seq, latitude, longitude, core |
 | `cameras` | `data/reference/cctv_info.csv` | given | always real |
 | `images` | `data/interim/quality.parquet` (+ counts/rain from `features`) | `clean/quality_checks.py` | `QUALITY` |
 
 A real file is used **only if it has every column of its contract**; otherwise
 the page keeps using mock data, and the Overview "Data sources" table shows which is which.
 `cctv_info.csv`'s `ip_address` column is dropped on load and must never be shown.
-So: when you write `build_features` / the notebook / `source3`, produce exactly
+So: when you write `build_features` / the notebook, produce exactly
 these column names and the dashboard updates with no code change.
 
 Key columns:
@@ -98,7 +98,7 @@ Key columns:
 
 Real: camera ids, capture times, usable-image flags (`data/interim/quality.parquet`),
 names and coordinates (`cctv_info.csv`).
-Random (fixed seed): vehicle counts, hourly rain, flood reports.
+Random (fixed seed): vehicle counts, coverage (occupancy), hourly rain.
 **Never put numbers from mock pages in slides**; every mock page shows an orange "Mock data" badge.
 
 > Why compare with a baseline and not a plain average? Rain mostly falls in the

@@ -8,4 +8,4 @@ One module per source. Each exposes `fetch() -> pandas.DataFrame` and saves to
 |---|---|---|
 | `weather.py` | Hourly weather (rain affects traffic) | stub |
 | `holidays.py` | Thai public holidays | stub |
-| `source3.py` | TBD (e.g. events, PM2.5, traffic incidents) | stub |
+| `osm_roads.py` | OpenStreetMap main roads (Overpass API) → the road piece each camera watches, `data/reference/camera_roads.csv` | done |

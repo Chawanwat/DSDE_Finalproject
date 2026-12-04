@@ -10,10 +10,9 @@ MANIFEST = ["camera_id", "captured_at", "path"]
 QUALITY = MANIFEST + ["readable", "brightness", "blur_var", "phash",
                       "too_dark", "too_blurry", "is_duplicate", "is_usable"]
 VEHICLE_COLS = ["car", "motorcycle", "bus", "truck"]
-DETECTIONS = ["path", "camera_id", "captured_at", *VEHICLE_COLS, "total"]
+# occupancy: share (0–1) of the image covered by vehicle boxes (congestion proxy)
+DETECTIONS = ["path", "camera_id", "captured_at", *VEHICLE_COLS, "total", "occupancy"]
 FEATURES = DETECTIONS + ["hour", "weekday"]
-# data/reference/cctv_info.csv (columns the project relies on)
-CAMERAS = ["camera_id", "location_en", "latitude", "longitude"]
 
 # ---- Tables the dashboard reads (target contracts) -------------------------
 # The dashboard falls back to mock data until a real file with these columns
@@ -27,9 +26,7 @@ DASHBOARD_FEATURES = FEATURES + ["is_weekend", "rain_mm", "is_raining", "rain_ph
 # sensitivity_pct: % change in vehicles vs the camera's own dry baseline
 # (same camera, hour, weekday/weekend) while it rains
 CAMERA_SENSITIVITY = ["camera_id", "location_en", "latitude", "longitude",
-                      "n_rain", "n_dry", "sensitivity_pct", "p_value", "near_flood"]
-# data/external/flood_reports.parquet: Traffy Fondue flood complaints
-FLOOD_REPORTS = ["report_id", "reported_at", "latitude", "longitude", "description"]
+                      "n_rain", "n_dry", "sensitivity_pct", "p_value"]
 
 
 def check_columns(df: pd.DataFrame, required: list[str], table: str) -> None:

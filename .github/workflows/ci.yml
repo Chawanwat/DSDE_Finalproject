@@ -8,7 +8,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Light install only: skip torch/YOLO so CI stays fast
-      - run: pip install pandas pyarrow pyyaml python-dotenv pytest ruff && pip install -e . --no-deps
+      # Light install only: skip torch/YOLO so CI stays fast.
+      # shapely + requests: scrape/osm_roads.py (imported by tests/unit/test_osm_roads.py)
+      - run: pip install pandas pyarrow pyyaml python-dotenv pytest ruff shapely requests && pip install -e . --no-deps
       - run: ruff check src tests dashboard
       - run: pytest

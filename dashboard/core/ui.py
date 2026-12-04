@@ -125,7 +125,7 @@ def mock_banner(data: dict, tables: list[str]) -> None:
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.badge("Provisional", icon=":material/hourglass_top:", color="blue")
             st.caption("sensitivity: quick estimate from the real features (rain vs dry "
-                       "baseline, plain t-test, no FDR correction) until the task 4 "
+                       "baseline, Welch t-test, no FDR correction) until the task 4 "
                        "analysis file exists. Do not quote significance from it.")
 
 

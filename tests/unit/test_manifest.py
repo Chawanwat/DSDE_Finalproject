@@ -1,7 +1,9 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
+from bkk_cctv.ingest import build_manifest as bm
 from bkk_cctv.ingest.build_manifest import parse_image_path
 
 RAW = Path("data/raw/images/cctv_images")
@@ -26,3 +28,10 @@ def test_unparseable_name_gives_nat():
     row = parse_image_path(RAW / "915" / "snapshot.jpg")
     assert row["camera_id"] == "915"
     assert pd.isna(row["captured_at"])
+
+
+def test_empty_image_folder_raises_clear_error(tmp_path, monkeypatch):
+    cfg = {"paths": {"raw_images": tmp_path, "interim": tmp_path}}
+    monkeypatch.setattr(bm, "load_config", lambda: cfg)
+    with pytest.raises(ValueError, match="no image with a parseable timestamp"):
+        bm.build_manifest()

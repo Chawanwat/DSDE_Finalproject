@@ -58,7 +58,11 @@ def smoke_test(topic: str = "healthcheck") -> None:
             msg = consumer.poll(1.0)
             if msg is None or msg.error():
                 continue
-            if json.loads(msg.value()).get("token") == token:
+            try:  # old messages on the topic may not be JSON objects
+                ok = json.loads(msg.value()).get("token") == token
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if ok:
                 log.info("Kafka OK at %s (topic=%s)", bootstrap_servers(), topic)
                 return
         raise RuntimeError(f"No message received from Kafka at {bootstrap_servers()}")

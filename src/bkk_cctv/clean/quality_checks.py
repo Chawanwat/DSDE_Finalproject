@@ -61,10 +61,11 @@ def flag_duplicates(df: pd.DataFrame, max_diff: float) -> pd.Series:
     apart often have pHash distance 0-2 (static scene), so pHash would drop
     ~10% of valid, mostly low-traffic frames. A frozen feed instead has a
     near-zero pixel difference (only the burnt-in clock changes)."""
-    prev = df.groupby("camera_id")["thumb"].shift()
+    # previous *readable* frame: an unreadable frame (no thumb) must not hide a frozen one
+    prev = df.groupby("camera_id")["thumb"].ffill().groupby(df["camera_id"]).shift()
     diff = pd.Series([thumb_diff(a, b) for a, b in zip(df["thumb"], prev, strict=True)],
                      index=df.index)
-    return diff <= max_diff  # NaN (first frame / unreadable) -> False
+    return diff <= max_diff  # NaN (first readable frame / unreadable) -> False
 
 
 def compute_metrics(paths: list[str], workers: int | None = None) -> pd.DataFrame:

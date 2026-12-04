@@ -43,6 +43,8 @@ def build_manifest() -> pd.DataFrame:
     raw = cfg["paths"]["raw_images"]
     rows = [parse_image_path(p) for p in raw.rglob("*") if p.suffix.lower() in IMAGE_EXTS]
     df = pd.DataFrame(rows, columns=MANIFEST)
+    if df["captured_at"].isna().all():  # empty folder or wrong RAW_IMAGES_DIR
+        raise ValueError(f"no image with a parseable timestamp under {raw}")
     df["captured_at"] = pd.to_datetime(df["captured_at"]).dt.tz_convert(TZ)
     bad = df["captured_at"].isna()
     if bad.any():

@@ -146,6 +146,7 @@ def summarise(sens: pd.DataFrame, cameras: pd.DataFrame) -> pd.DataFrame:
     """One row per district (all 50): cameras, mean Δ %, share of cameras busier in rain."""
     s = sens if "district" in sens else sens.merge(cameras[["camera_id", "district"]],
                                                     on="camera_id", how="left")
+    s = s.dropna(subset=["sensitivity_pct"])  # same cameras as zone_table (n_rain = 0 is NaN)
     g = s.groupby("district").agg(n_cams=("camera_id", "size"),
                                   mean_pct=("sensitivity_pct", "mean"),
                                   share_up=("sensitivity_pct", lambda v: (v > 0).mean()))

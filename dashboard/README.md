@@ -1,8 +1,8 @@
 # Task 5 — Dashboard on real data (Component 3: BI)
 
-Streamlit app, 3 pages. Runs on mock data until the pipeline writes the real files, then
-switches on its own (see "Data" below). With real features, charts and the sensitivity use
-only `in_analysis` rows (no night or incomplete camera-hours); the Image explorer lists every
+Streamlit app, 3 pages. Runs on mock data (needs `data/interim/quality.parquet`) until the
+pipeline writes the real files, then switches on its own (see "Data" below). With real
+features, charts and the sensitivity use only `in_analysis` rows (no night or incomplete camera-hours); the Image explorer lists every
 image. Until task 4 writes `camera_sensitivity.parquet`, the sensitivity is a quick estimate
 from the real features, shown with a blue "Provisional" badge.
 Task split: `project.md` §7. Column contracts: `bkk_cctv/schemas.py` and

@@ -22,9 +22,11 @@ from plotly.subplots import make_subplots
 from bkk_cctv.schemas import VEHICLE_COLS
 
 data = load_all()
+MIN_RAIN_IMAGES = 10  # same default as the Rain impact slider
 MOCK = data["source"]["features"] == "mock"  # counts / rain in the viewer
+HOURS = "06:00–21:00" if MOCK else "06:00–19:00 (analysis hours)"  # real: in_analysis rows
 page_header("Does rain make Bangkok traffic worse?",
-            "100 BMA CCTV cameras · 25–31 Aug 2026 · 06:00–21:00 · one frame per camera "
+            f"100 BMA CCTV cameras · 25–31 Aug 2026 · {HOURS} · one frame per camera "
             "every ~10 min · times are Asia/Bangkok")
 mock_banner(data, ["features", "sensitivity"])
 
@@ -109,7 +111,11 @@ with right:
 left, right = st.columns(2)
 with left:
     st.subheader("Most rain-sensitive cameras")
-    top = data["sensitivity"].sort_values("sensitivity_pct", ascending=False).head(5)
+    st.caption(f"Cameras with ≥ {MIN_RAIN_IMAGES} rainy images (Rain impact default); "
+               "sidebar filters do not apply.")
+    sens = data["sensitivity"]
+    top = (sens[sens["n_rain"] >= MIN_RAIN_IMAGES].dropna(subset=["sensitivity_pct"])
+           .sort_values("sensitivity_pct", ascending=False).head(5))
     st.dataframe(top[["camera_id", "location_en", "sensitivity_pct", "p_value"]],
                  hide_index=True, width="stretch",
                  column_config={

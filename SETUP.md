@@ -187,7 +187,7 @@ streamlit run dashboard/app.py
 **ติดตั้งแบบเบา** (ไม่มี torch/OpenCV สำหรับคนที่แก้แค่ scraper/test เหมือนที่ CI ใช้):
 
 ```bash
-pip install pandas pyarrow pyyaml python-dotenv requests pytest ruff && pip install -e . --no-deps
+pip install pandas pyarrow pyyaml python-dotenv requests shapely pytest ruff && pip install -e . --no-deps
 ```
 
 ---

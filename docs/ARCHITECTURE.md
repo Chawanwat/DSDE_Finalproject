@@ -49,9 +49,9 @@ Design choices and reasons:
 5. **Data contracts.** `schemas.py` lists the required columns of every pipeline
    table (not the two reference csvs, `cctv_info.csv` and `camera_roads.csv`).
    Each stage should check them before writing, so a broken upstream stage fails
-   immediately instead of silently corrupting the dashboard. Today manifest, quality and
-   detection do; `build_features` still checks `FEATURES` (not `DASHBOARD_FEATURES`); the scraper
-   stubs and the sensitivity module do not yet. The check covers column names only, not dtypes or tz.
+   immediately instead of silently corrupting the dashboard. Today manifest, quality,
+   detection, data_prep, weather, holidays and `build_features` (`DASHBOARD_FEATURES`) do;
+   only the sensitivity module (task 4, not written yet) does not. The check covers column names only, not dtypes or tz.
 
 6. **Reproducible environment with Docker Compose.** One image (`Dockerfile`)
    holds every Python dependency; `docker-compose.yml` adds a single-node
@@ -118,6 +118,7 @@ DSDE_Finalproject/
 │       │   ├── holidays.py
 │       │   └── osm_roads.py
 │       └── analysis/            Component 2: Data Science
+│           ├── data_prep.py     analysis flags (in_analysis), coverage report
 │           ├── build_features.py
 │           └── congestion.py    occupancy → free / busy / jammed per camera
 │
@@ -138,10 +139,9 @@ DSDE_Finalproject/
 │   └── data_dictionary.md       every table and column
 │
 ├── tests/
-│   ├── unit/                    fast tests, no images or GPU needed
-│   │   ├── test_config.py
-│   │   └── test_schemas.py
-│   └── fixtures/                a few tiny sample images / tables
+│   ├── unit/                    fast tests, no images or GPU needed (one file per module,
+│   │                            e.g. test_data_prep.py, test_features.py)
+│   └── fixtures/                empty for now (tests build tiny tables in code)
 │
 ├── models/                      downloaded YOLO weights, not in git
 └── logs/                        runtime logs, not in git (created at runtime)

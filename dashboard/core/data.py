@@ -84,6 +84,10 @@ def load_all() -> dict:
     features = _real(p["features"], DASHBOARD_FEATURES)
     source["features"] = "real" if features is not None else "mock"
     if features is None:
+        if quality is None:  # mock rows are built from the real image list
+            st.error("No data yet: need data/interim/quality.parquet (mock mode) or "
+                     "data/processed/traffic_features.parquet. See SETUP.md.")
+            st.stop()
         features = mock.mock_features(quality, cams)
     features["camera_id"] = features["camera_id"].astype(str)
     all_rows = features

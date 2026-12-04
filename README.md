@@ -111,5 +111,5 @@ holiday API and OpenStreetMap (Overpass) are all public.
 | Dashboard | 3 pages; uses real data automatically when `traffic_features.parquet` exists, on `in_analysis` rows only ([dashboard/README.md](dashboard/README.md)) |
 
 `pipeline.flow` has not been run end to end on the full dataset yet (the YOLO
-step on CPU is slow for 61k images), and its output has no rain columns yet. Details and TODO:
+step on CPU is slow for 61k images). Details and TODO:
 [project.md](project.md).

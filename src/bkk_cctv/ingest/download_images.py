@@ -32,8 +32,10 @@ def _has_images(folder: Path) -> bool:
     )
 
 
-def _download(file_id: str, dest: Path) -> Path:
+def _download(file_id: str, dest: Path, force: bool = False) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if force:  # gdown with resume=True skips a file that already exists
+        dest.unlink(missing_ok=True)
     log.info(f"Downloading {dest.name} from Google Drive ...")
     # resume=True continues a partially downloaded file instead of restarting
     gdown.download(id=file_id, output=str(dest), quiet=False, resume=True)
@@ -60,7 +62,7 @@ def download_images(force: bool = False, keep_zip: bool = False) -> None:
     # 1) Camera metadata (small, always cheap to refresh)
     info_csv = reference / "cctv_info.csv"
     if force or not info_csv.exists():
-        _download(drive["info_file_id"], info_csv)
+        _download(drive["info_file_id"], info_csv, force=force)
     else:
         log.info(f"{info_csv} already exists, skipping")
 
@@ -80,7 +82,7 @@ def download_images(force: bool = False, keep_zip: bool = False) -> None:
 
     downloaded = False
     if force or not zip_path.exists() or not zipfile.is_zipfile(zip_path):
-        _download(drive["images_zip_id"], zip_path)
+        _download(drive["images_zip_id"], zip_path, force=force)
         downloaded = True
     _extract(zip_path, raw_images)
     (raw_images / DONE_MARKER).touch()

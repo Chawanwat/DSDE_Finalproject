@@ -1,7 +1,7 @@
 # Project — Bangkok CCTV: ฝนตกแล้วรถติดจริงไหม?
 
 2110403 DSDE-CEDT (2026/1) · Final project 15% · **ส่ง อา. 6 ธ.ค. 2026** (MyCourseVille)
-อัปเดตล่าสุด: 2026-11-24
+อัปเดตล่าสุด: 2026-12-04
 
 ## 1. โจทย์และหัวข้อ
 - โจทย์: แปลงภาพ CCTV ของ กทม. (100 กล้อง) → structured data → วิเคราะห์ → BI dashboard → insights
@@ -65,7 +65,6 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 ข้อสังเกตที่ยังไม่ได้แก้ (ไม่ใช่ bug ของโค้ด):
 - มี JPEG 2 ไฟล์ที่ถูกตัดท้าย ("Premature end of JPEG file") — ยังอ่านได้แต่ภาพส่วนล่างอาจเป็นสีเทา
 - ไม่มีภาพมืดเลย (ข้อมูลมีแค่ 06–21 น.) → threshold `min_brightness` ยังไม่ได้ทดสอบจริง
-- `pipeline/flow.py` ยังไม่เรียก scrapers (จะทำตอนเพิ่ม feature)
 
 ## 5. แหล่งข้อมูลภายนอก (Required task)
 | # | แหล่ง | วิธี | Output |
@@ -109,7 +108,7 @@ README ของแต่ละงาน (รับอะไร / ส่งอ�
 ## 8. TODO (เรียงตามความสำคัญ)
 - [x] Commit โค้ดที่ค้างอยู่ + bug fixes (`b38ea19`, `afddd0b`)
 
-- [ ] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
+- [x] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [x] `osm_roads.py`: OpenStreetMap roads (แหล่งที่ 3, แทน Traffy)
 - [ ] Notebook วิเคราะห์ rain sensitivity
 - [x] Dashboard mock (2026-12-03, ปรับ 2026-12-04): timeline ฝน vs รถ, heatmap, Traffic vs normal (เส้นถนนสี), Rain sensitivity (hex เขต / กล้อง); ตัด flood hotspots ออก

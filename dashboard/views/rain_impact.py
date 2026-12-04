@@ -237,6 +237,7 @@ def sensitivity_section() -> None:
     else:
         min_n = 0
         c2.caption("No camera has rainy images yet.")
+    st.caption("One value per camera over the whole week: the sidebar filters do not apply here.")
     view = sens[sens["n_rain"] >= min_n]
     if view.empty:
         empty_state("No camera has that many rainy images. Lower the minimum.")

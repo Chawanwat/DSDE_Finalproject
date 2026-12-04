@@ -351,8 +351,8 @@ def write_summary(path, f, flags, cov_cam, cov_hour, outages, detections, gaps,
         "day); about 630 images per camera are expected, each camera has "
         f"{cov_cam['n_images'].min()}-{cov_cam['n_images'].max()}.",
         f"- Within-day gaps longer than {GAP_MIN} min: {len(gaps)} in total (longest "
-        f"{gaps['minutes'].max():.0f} min). {int(hit.sum())} of them fall in the city-wide "
-        f"outage below; the other {len(other)} are at most {other_max} min.",
+        f"{gaps['minutes'].max() if len(gaps) else 0:.0f} min). {int(hit.sum())} of them "
+        f"fall in the city-wide outage below; the other {len(other)} are at most {other_max} min.",
         "- Gaps count missing images only. A frozen feed still delivers an image every "
         "10 min, so frozen runs do not show up as gaps: see the short camera-days below.",
         f"- Camera-hours (06-20 h): {n_cam_hours:,}; with fewer than {MIN_IMAGES_PER_HOUR} "

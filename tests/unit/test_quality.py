@@ -27,3 +27,9 @@ def test_flag_duplicates_within_camera_only():
         "thumb": [_thumb(100, 100), _thumb(100, 101), _thumb(50, 60), _thumb(50, 60)],
     })
     assert flag_duplicates(df, max_diff=1.0).tolist() == [False, True, False, False]
+
+
+def test_unreadable_frame_does_not_hide_a_frozen_one():
+    a = _thumb(100, 100)
+    df = pd.DataFrame({"camera_id": ["1"] * 5, "thumb": [a, a, None, a, a]})
+    assert flag_duplicates(df, max_diff=1.0).tolist() == [False, True, False, True, True]

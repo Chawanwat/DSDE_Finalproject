@@ -2,11 +2,16 @@
 
 Reads data/interim/quality.parquet, writes data/processed/detections.parquet
 (one row per usable image: path, camera_id, captured_at, car, motorcycle, bus, truck,
-total, occupancy = share of the picture covered by vehicle boxes, see detect/occupancy.py).
+total, occupancy = share of the picture covered by vehicle boxes plus lone-rider boxes,
+see detect/occupancy.py).
+
+Rider proxy (config detect.rider_proxy): on these 352x288 frames the rider is often found
+as "person" while the motorcycle is not. A person box that overlaps no vehicle box (and
+is not in the top 15% of the frame) is counted as one motorcycle. Pedestrians can leak in.
 
 Work is split by camera, so it can be resumed and shared between machines:
   1. each camera's result is saved as data/interim/detections_parts/<camera_id>.parquet
-     plus <camera_id>.json (model, conf, classes, git commit, machine, time);
+     plus <camera_id>.json (model, conf, iou, imgsz, classes, rider_proxy, git commit, ...);
      a camera whose part already exists with the same settings is skipped (resume);
   2. --shard i/n runs only every n-th camera (sorted by id), so n machines with the
      same quality.parquet split the 100 cameras without overlap;
@@ -27,6 +32,7 @@ import socket
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from bkk_cctv.config import ROOT, load_config, resolve
@@ -34,7 +40,9 @@ from bkk_cctv.detect.occupancy import box_occupancy
 from bkk_cctv.schemas import DETECTIONS, VEHICLE_COLS, check_columns
 
 PARTS_DIR = "detections_parts"           # under paths.interim
-SETTINGS = ("model", "conf", "classes")  # parts must agree on these to be merged
+# parts must agree on these to be merged (a change in config.yaml redoes every camera)
+SETTINGS = ("model", "conf", "iou", "imgsz", "classes", "rider_proxy")
+RIDER_MIN_BOTTOM = 0.15  # rider proxy: ignore person boxes ending in the top 15% (sky, signs)
 
 
 # ---- Inputs and settings ---------------------------------------------------------
@@ -85,17 +93,57 @@ def git_commit() -> str:
 
 def run_settings(cfg: dict) -> dict:
     d = cfg["detect"]
-    return {"model": d["model"], "conf": float(d["conf"]), "classes": list(d["classes"])}
+    return {"model": d["model"], "conf": float(d["conf"]),
+            "iou": None if d.get("iou") is None else float(d["iou"]),
+            "imgsz": int(d.get("imgsz", 640)),
+            "classes": list(d["classes"]), "rider_proxy": bool(d.get("rider_proxy", False))}
 
 
 def load_model(cfg: dict):
+    import torch
     from ultralytics import YOLO  # imported here so --merge works without torch
+
+    # ultralytics sets OMP_NUM_THREADS=1 on import, which can leave torch on one core
+    torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
 
     # Missing weights: ultralytics downloads the official file to exactly this path
     return YOLO(str(cfg["paths"]["models"] / cfg["detect"]["model"]))
 
 
 # ---- Detection ---------------------------------------------------------------------
+def _overlaps(p, v) -> bool:
+    """Person box p belongs to vehicle box v: IoU > 0.1 or more than half of p inside v."""
+    ix = max(0.0, min(p[2], v[2]) - max(p[0], v[0]))
+    iy = max(0.0, min(p[3], v[3]) - max(p[1], v[1]))
+    inter = ix * iy
+    if inter <= 0:
+        return False
+    ap = (p[2] - p[0]) * (p[3] - p[1])
+    av = (v[2] - v[0]) * (v[3] - v[1])
+    return inter / (ap + av - inter) > 0.1 or inter / max(ap, 1e-12) > 0.5
+
+
+def count_boxes(names: list[str], boxes, rider_proxy: bool) -> tuple[dict, list]:
+    """Vehicle counts of one image and the boxes that count (for occupancy).
+
+    names: class name per box; boxes: normalised xyxy (0-1) per box.
+    Person boxes are never counted themselves; with rider_proxy a person box that
+    overlaps no vehicle box and ends below the top 15% of the frame adds one motorcycle.
+    """
+    boxes = [list(map(float, b)) for b in boxes]
+    vehicles = [(n, b) for n, b in zip(names, boxes, strict=True) if n in VEHICLE_COLS]
+    counts = pd.Series([n for n, _ in vehicles], dtype=str).value_counts().to_dict()
+    kept = [b for _, b in vehicles]
+    if rider_proxy:
+        riders = [b for n, b in zip(names, boxes, strict=True)
+                  if n == "person" and b[3] >= RIDER_MIN_BOTTOM
+                  and not any(_overlaps(b, v) for v in kept)]
+        if riders:
+            counts["motorcycle"] = counts.get("motorcycle", 0) + len(riders)
+            kept += riders
+    return counts, kept
+
+
 def detect(model, images: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """Counts + occupancy for the given images (same rows, DETECTIONS columns)."""
     d = cfg["detect"]
@@ -103,12 +151,16 @@ def detect(model, images: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     paths = images["path"].tolist()
     for i in range(0, len(paths), d["batch_size"]):
         batch = paths[i : i + d["batch_size"]]
+        extra = {} if d.get("iou") is None else {"iou": d["iou"]}
         results = model([str(resolve(p)) for p in batch], conf=d["conf"],
-                        classes=d["classes"], device=d.get("device"), verbose=False)
+                        imgsz=d.get("imgsz", 640), classes=d["classes"],
+                        device=d.get("device"), verbose=False, **extra)
         for path, res in zip(batch, results, strict=True):
             names = [res.names[int(c)] for c in res.boxes.cls]
-            rows.append({"path": path, **pd.Series(names, dtype=str).value_counts().to_dict(),
-                         "occupancy": box_occupancy(res.boxes.xyxyn.cpu().numpy())})
+            counts, kept = count_boxes(names, res.boxes.xyxyn.cpu().numpy(),
+                                       d.get("rider_proxy", False))
+            rows.append({"path": path, **counts,
+                         "occupancy": box_occupancy(np.asarray(kept).reshape(-1, 4))})
     return to_detections(images, pd.DataFrame(rows) if rows else pd.DataFrame(columns=["path"]))
 
 

@@ -42,3 +42,6 @@ logs/
 .tmp_agent/
 docs/DEVELOPMENT_MEMORY.md
 docs/reviews/
+
+# Old-model spot-check images (yolov8n/m, not slide figures)
+reports/figures/yolo_spotcheck/

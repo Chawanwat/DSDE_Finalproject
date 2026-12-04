@@ -1,0 +1,10 @@
+step,kind,images_left,removed
+raw images,kept,61319,0
+unreadable,removed,61319,0
+too_dark,removed,61319,0
+too_blurry,removed,60773,546
+frozen,removed,60168,605
+usable,kept,60168,0
+night (19:00-21:01),removed,51555,8613
+incomplete camera-hour,removed,51398,157
+in analysis,kept,51398,0

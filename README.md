@@ -56,7 +56,7 @@ there through the mount. Download it once and every service can use it.
 The project folder is mounted at `/app`, so code edits and `data/` are shared
 with your machine and there is no need to rebuild after editing code. Rebuild only when
 `requirements.txt` changes. Docker on macOS can't use the GPU, so YOLO runs on
-CPU (≈1.5 h for all images on a Mac M4); the run can be split across machines, see
+CPU (yolo26s, ≈1.9 h for all images on a Mac M4); the run can be split across machines, see
 `src/bkk_cctv/detect/README.md`.
 
 ## Setup without Docker
@@ -104,7 +104,8 @@ holiday API and OpenStreetMap (Overpass) are all public.
 | Stage | Status |
 |---|---|
 | Download, manifest, quality checks | Done; run on all 61k images |
-| Vehicle detection (YOLO) | Works; per-camera resume, `--shard`/`--merge` (≈1.5 h on Mac M4 CPU; see `src/bkk_cctv/detect/README.md`) |
+| Vehicle detection (YOLO) | Done on all 60,168 usable images (2026-12-04); per-camera resume, `--shard`/`--merge` (yolo26s + rider proxy, ≈1.9 h on Mac M4 CPU; see `src/bkk_cctv/detect/README.md`) |
+| Data prep (`analysis/data_prep`) | Done: `prep_flags.parquet` (`in_analysis` 51,398 images), coverage report, figures 03–05 |
 | Scrapers | `osm_roads` (OpenStreetMap) done; `weather`, `holidays` stubs |
 | Features (`build_features`) | Adds only `hour` / `weekday`; no camera or weather join yet |
 | Dashboard | 3 pages on mock data; switches to real data automatically ([dashboard/README.md](dashboard/README.md)) |

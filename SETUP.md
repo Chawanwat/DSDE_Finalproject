@@ -182,7 +182,7 @@ pip install pandas pyarrow pyyaml python-dotenv requests pytest ruff && pip inst
 
 ## C. รัน YOLO บน Colab GPU (ไม่บังคับ)
 
-Docker บน Mac ใช้ GPU ไม่ได้ (Mac M4 CPU ใช้ ~1.5 ชม. สำหรับทั้งหมด) ถ้าจะใช้ Colab GPU เป็นอีก "เครื่อง"
+Docker บน Mac ใช้ GPU ไม่ได้ (Mac M4 CPU ใช้ ~1.9 ชม. สำหรับทั้งหมด ด้วย yolo26s) ถ้าจะใช้ Colab GPU เป็นอีก "เครื่อง"
 หนึ่งในการแบ่งงานแบบ `--shard` (รายละเอียดทั้งหมดใน `src/bkk_cctv/detect/README.md`):
 
 1. ใน Colab (Runtime → GPU) mount Drive:

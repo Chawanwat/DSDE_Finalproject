@@ -39,7 +39,8 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Download | `ingest/download_images.py` | ✅ ใช้ได้กับ Drive จริง (ดาวน์โหลด+แตกไฟล์สำเร็จ) |
 | Manifest | `ingest/build_manifest.py` | ✅ แก้ parser ให้ตรงชื่อไฟล์จริง + tz Asia/Bangkok แล้ว |
 | Quality | `clean/quality_checks.py` | ✅ รันกับภาพจริงครบ 61k แล้ว (39 วินาที, parallel): usable 60,168 · blurry 546 · frozen 624 · dark 0 |
-| Detection | `detect/vehicle_detection.py` | ⚠️ พร้อมรัน: benchmark 0.089 วิ/ภาพ (Mac M4 CPU) → ทั้งหมด ~1.5 ชม.; checkpoint รายกล้อง, `--shard`/`--merge` แบ่งเครื่องได้ (ดู `src/bkk_cctv/detect/README.md`) |
+| Detection | `detect/vehicle_detection.py` | ✅ รันครบแล้ว 2026-12-04: `detections.parquet` 60,168 แถว 100 กล้อง, yolo26s + rider proxy (recall มอไซค์กลางวัน 0.83 จาก 0.04 ของ yolov8n), รันจริง 0.114 วิ/ภาพ (Mac M4 CPU) → ~1.9 ชม.; checkpoint รายกล้อง, `--shard`/`--merge` แบ่งเครื่องได้ (ดู `src/bkk_cctv/detect/README.md`) |
+| Data prep | `analysis/data_prep.py` | ✅ `data/interim/prep_flags.parquet` (flag กลางคืน / ชั่วโมงภาพไม่ครบ / dusk / กล้องค้าง / outlier) → `in_analysis` 51,398 ภาพ + `reports/data_prep/summary.md` + รูป `reports/figures/03–05` |
 | Features | `analysis/build_features.py` | ❌ ยังไม่ join กล้อง/ฝน/วันหยุด |
 | Weather | `scrape/weather.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
 | Holidays | `scrape/holidays.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
@@ -89,7 +90,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 
 | # | งาน | ใช้ข้อมูลอะไร (มีแล้ววันนี้) | ต้องได้ output อะไร | ไฟล์ที่แก้ (ไม่ซ้ำคนอื่น) |
 |---|---|---|---|---|
-| 1 | **YOLO detection** ⚠️ คอขวด เริ่มวันนี้: รันทั้งชุด 60,168 ภาพ (Mac M4 CPU ~1.5 ชม.) มี checkpoint รายกล้อง (รันซ้ำ = ทำต่อ) และแบ่งเครื่องได้ด้วย `--shard i/n` แล้วรวมด้วย `--merge` วิธีอยู่ใน `src/bkk_cctv/detect/README.md` | `data/interim/quality.parquet` | `data/processed/detections.parquet` ตาม `DETECTIONS` (รวม `occupancy`) | `src/bkk_cctv/detect/` |
+| 1 | **YOLO detection** ✅ เสร็จ 2026-12-04: รันทั้งชุด 60,168 ภาพ (yolo26s, Mac M4 CPU ~1.9 ชม.) มี checkpoint รายกล้อง (รันซ้ำ = ทำต่อ) และแบ่งเครื่องได้ด้วย `--shard i/n` แล้วรวมด้วย `--merge` วิธีอยู่ใน `src/bkk_cctv/detect/README.md` | `data/interim/quality.parquet` | `data/processed/detections.parquet` ตาม `DETECTIONS` (รวม `occupancy`) | `src/bkk_cctv/detect/` |
 | 2 | **Weather + Holidays scrapers**: ฝนรายชั่วโมงจาก Open-Meteo archive ตามพิกัดกล้อง 100 ตัว ช่วง 25–31 ส.ค. + วันหยุดจาก Google Calendar iCal (Nager ไม่มีข้อมูลไทย) เก็บเฉพาะวันหยุดในช่วง 25–31 ส.ค. (น่าจะได้ 0 แถว) | `cctv_info.csv` (lat/lon) | `data/external/weather.parquet` ตาม `WEATHER`, `data/external/holidays.parquet` ตาม `HOLIDAYS` | `scrape/weather.py`, `scrape/holidays.py` |
 | 3 | **build_features**: join ผลตรวจจับ + กล้อง + ฝน + วันหยุด แล้วคำนวณ `is_weekend`, `is_raining`, `rain_phase` เขียน unit test ด้วยข้อมูลปลอมชุดเล็กตามชื่อคอลัมน์ที่ตกลงกัน | ข้อมูลทดสอบที่สร้างเองตาม `DETECTIONS` + `WEATHER` | `data/processed/traffic_features.parquet` ตาม `DASHBOARD_FEATURES` | `analysis/build_features.py`, `tests/unit/test_features.py` (ต้องสร้างใหม่) |
 | 4 | **Rain sensitivity analysis**: ย้าย `camera_sensitivity` จาก `dashboard/core/mock.py` ไปเป็นโมดูลจริง แล้วทำ notebook: baseline (กล้อง × ชั่วโมง × weekday/weekend), score, t-test + FDR (Benjamini–Hochberg), ก่อน/ระหว่าง/หลังฝน, congestion จาก occupancy (ใช้ `congestion.py` ที่มีอยู่แล้ว) | `mock.mock_features()` (คอลัมน์เดียวกับของจริง) | `data/processed/camera_sensitivity.parquet` ตาม `CAMERA_SENSITIVITY` + กราฟใน `reports/figures/` | `analysis/rain_sensitivity.py`, `notebooks/`, `tests/unit/test_rain_sensitivity.py` |
@@ -108,7 +109,9 @@ README ของแต่ละงาน (รับอะไร / ส่งอ�
 ## 8. TODO (เรียงตามความสำคัญ)
 - [x] Commit โค้ดที่ค้างอยู่ + bug fixes (`b38ea19`, `afddd0b`)
 - [ ] `weather.py`, `holidays.py` (มีร่างโค้ดแล้ว ถอดออกไว้ก่อน)
-- [ ] รัน YOLO (เครื่องเดียว หรือ `--shard` แบ่งเครื่องทีม) → `--merge` → แชร์ `detections.parquet` ใน Drive ทีม
+- [x] รัน YOLO → `--merge` (2026-12-04, เครื่องเดียว ~1.9 ชม.)
+- [ ] แชร์ `detections.parquet` + `prep_flags.parquet` ใน Drive ทีม
+- [x] Data prep: `analysis/data_prep.py` → `prep_flags.parquet`, coverage, กล้องค้าง, รูป 03–05
 - [ ] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [x] `osm_roads.py`: OpenStreetMap roads (แหล่งที่ 3, แทน Traffy)
 - [ ] Notebook วิเคราะห์ rain sensitivity

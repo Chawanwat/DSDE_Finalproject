@@ -41,8 +41,8 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Quality | `clean/quality_checks.py` | ✅ รันกับภาพจริงครบ 61k แล้ว (39 วินาที, parallel): usable 60,168 · blurry 546 · frozen 624 · dark 0 |
 | Detection | `detect/vehicle_detection.py` | ⚠️ พร้อมรัน: benchmark 0.089 วิ/ภาพ (Mac M4 CPU) → ทั้งหมด ~1.5 ชม.; checkpoint รายกล้อง, `--shard`/`--merge` แบ่งเครื่องได้ (ดู `src/bkk_cctv/detect/README.md`) |
 | Features | `analysis/build_features.py` | ❌ ยังไม่ join กล้อง/ฝน/วันหยุด |
-| Weather | `scrape/weather.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
-| Holidays | `scrape/holidays.py` | ❌ stub (ทดลองเขียนแล้วแต่ถอดออก — ดูข้อ 5) |
+| Weather | `scrape/weather.py` | ✅ Open-Meteo archive → `data/external/weather.parquet` 16,800 แถว (100 กล้อง × 168 ชม.) ตกอยู่ใน grid ~9 ช่อง; ฝนเฉลี่ยต่อวัน 2.4–21.1 mm (หนักสุด 29 ส.ค.) |
+| Holidays | `scrape/holidays.py` | ✅ Google Calendar iCal (256 วันหยุดราชการ 2021–2031) → `holidays.parquet` 0 แถว: ไม่มีวันหยุดใน 25–31 ส.ค. |
 | Source 3 | `scrape/osm_roads.py` | ✅ OpenStreetMap (Overpass) → ถนนที่แต่ละกล้องมอง `data/reference/camera_roads.csv` (100/100 กล้อง) |
 | Dashboard | `dashboard/` (ดู `dashboard/README.md`) | 🧪 3 หน้า (Overview, Rain impact, Image explorer) รันบน mock data · สลับเป็นข้อมูลจริงเองเมื่อมีไฟล์ตาม schema |
 | Kafka | `stream/kafka_io.py` | ✅ smoke test ผ่านใน Docker · ⚪ ยังไม่ได้ตัดสินใจว่าจะใช้ทำอะไร |
@@ -69,8 +69,8 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 ## 5. แหล่งข้อมูลภายนอก (Required task)
 | # | แหล่ง | วิธี | Output |
 |---|---|---|---|
-| 1 | Open-Meteo Historical | `archive-api.open-meteo.com/v1/archive` (ไม่ต้องใช้ key) — ทดสอบแล้วใช้ได้, ส่ง lat/lon หลายจุดในครั้งเดียวได้ | (ยังไม่ทำ) ฝน/อุณหภูมิ/เมฆ รายชั่วโมงต่อกล้อง |
-| 2 | Google Calendar "Holidays in Thailand" | iCal feed (Nager.Date ไม่มีข้อมูลไทย: HTTP 204) | (ยังไม่ทำ) |
+| 1 | Open-Meteo Historical | `archive-api.open-meteo.com/v1/archive` (ไม่ต้องใช้ key) — ทดสอบแล้วใช้ได้, ส่ง lat/lon หลายจุดในครั้งเดียวได้ | ✅ `data/external/weather.parquet` ฝน/อุณหภูมิ/เมฆ รายชั่วโมงต่อกล้อง |
+| 2 | Google Calendar "Holidays in Thailand" | iCal feed (Nager.Date ไม่มีข้อมูลไทย: HTTP 204) | ✅ `data/external/holidays.parquet` (0 แถวในช่วงข้อมูล) |
 | 3 | OpenStreetMap (Overpass API) | `overpass-api.de/api/interpreter` (ไม่ต้องใช้ key) — ถนน trunk/primary/secondary/tertiary รอบกล้อง | ✅ `data/reference/camera_roads.csv` (ใช้วาดเส้นถนนสีในแผนที่ Traffic vs normal) |
 
 หมายเหตุ (ถ้าจะกลับมาใช้ Traffy ในอนาคต): `publicapi.traffy.in.th/share/teamchadchart/search` filter ตามวันที่ใช้ได้ (25–31 ส.ค. มี 7,329 เรื่อง) แต่ filter ตามประเภทไม่ได้ → ต้องกรองจาก `description` (คำว่า "น้ำท่วม" ~2.5%)
@@ -107,7 +107,7 @@ README ของแต่ละงาน (รับอะไร / ส่งอ�
 
 ## 8. TODO (เรียงตามความสำคัญ)
 - [x] Commit โค้ดที่ค้างอยู่ + bug fixes (`b38ea19`, `afddd0b`)
-- [ ] `weather.py`, `holidays.py` (มีร่างโค้ดแล้ว ถอดออกไว้ก่อน)
+- [x] `weather.py`, `holidays.py` (branch `weather-holidays-scrapers`)
 - [ ] รัน YOLO (เครื่องเดียว หรือ `--shard` แบ่งเครื่องทีม) → `--merge` → แชร์ `detections.parquet` ใน Drive ทีม
 - [ ] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [x] `osm_roads.py`: OpenStreetMap roads (แหล่งที่ 3, แทน Traffy)

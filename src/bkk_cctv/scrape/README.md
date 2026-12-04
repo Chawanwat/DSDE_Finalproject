@@ -7,8 +7,8 @@ Column contracts: `WEATHER`, `HOLIDAYS` in `bkk_cctv/schemas.py` (single source 
 
 | Module | Source | Output | Status |
 |---|---|---|---|
-| `weather.py` | Open-Meteo archive `archive-api.open-meteo.com/v1/archive` (no key; many lat/lon in one call) | `data/external/weather.parquet` | to do |
-| `holidays.py` | Google Calendar "Holidays in Thailand" iCal (Nager.Date has no Thai data: HTTP 204) | `data/external/holidays.parquet` | to do |
+| `weather.py` | Open-Meteo archive `archive-api.open-meteo.com/v1/archive` (no key; many lat/lon in one call) | `data/external/weather.parquet` | done (16,800 rows) |
+| `holidays.py` | Google Calendar "Holidays in Thailand" iCal (Nager.Date has no Thai data: HTTP 204) | `data/external/holidays.parquet` | done (0 rows: no holiday 25–31 Aug) |
 | `osm_roads.py` | OpenStreetMap main roads (Overpass API) → the road piece each camera watches | `data/reference/camera_roads.csv` | done |
 
 | | From / to | File | Format |

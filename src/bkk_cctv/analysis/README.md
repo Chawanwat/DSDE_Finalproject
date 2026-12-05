@@ -84,13 +84,27 @@ Reference implementation of the rain-phase rule: `dashboard/core/mock.py::rain_p
 | **Hands over** | Task 5 (dashboard) | `data/processed/camera_sensitivity.parquet` | `CAMERA_SENSITIVITY`, 1 row per camera |
 | | Task 6 (slides) | `reports/figures/*.png` | see [`reports/README.md`](../../../reports/README.md) |
 
-Start from `dashboard/core/mock.py::camera_sensitivity` (a working first version): move it here,
-add Benjamini–Hochberg FDR, before/during/after comparisons and congestion.
+`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` is the shared implementation used by
+the notebook and the dashboard fallback. `dashboard/core/mock.py` only generates mock features.
+
+`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity(features, cameras)` returns one row per
+camera with the existing `CAMERA_SENSITIVITY` columns plus `q_value`. It matches dry baselines by
+camera × hour × weekday/weekend, filters to `in_analysis` when that flag is present, and retains
+cameras without a usable baseline with zero counts and NaN estimates. `add_baseline_ratio` and
+`rain_phase_summary` provide the shared matched-baseline calculation for notebook summaries.
+`cluster_bootstrap_mean_intervals` provides two-way camera/day bootstrap intervals for grouped
+means or contrasts. Welch p-values are NaN when there are fewer than three rainy or fewer than two
+dry observations.
+
+The Task 4 notebook exports camera/day bootstrap intervals alongside the phase, hourly, and
+camera summaries. The data cover one week, so intervals are descriptive and should not be
+presented as causal or citywide inference.
 
 Mock input until task 3 delivers (same columns as the real file):
 ```python
 import sys
 import pandas as pd
+from bkk_cctv.analysis.rain_sensitivity import camera_sensitivity
 from bkk_cctv.config import ROOT, load_config
 sys.path.insert(0, str(ROOT / "dashboard"))   # core/ is in dashboard/, not in src/
 from core import mock
@@ -102,7 +116,7 @@ cameras["camera_id"] = cameras["camera_id"].astype(str)  # int ids fail ("lam va
 bad = cameras["location_en"].isna() | cameras["location_en"].eq("connect BMAcctv")
 cameras.loc[bad, "location_en"] = cameras.loc[bad, "location"]  # same fallback as dashboard/core/data.py
 features = mock.mock_features(quality, cameras)          # DASHBOARD_FEATURES, 60,168 rows
-sens = mock.camera_sensitivity(features, cameras)        # CAMERA_SENSITIVITY, 100 rows
+sens = camera_sensitivity(features, cameras)             # CAMERA_SENSITIVITY, 100 rows
 ```
 Works from any folder (Jupyter at `localhost:8888`, or `docker compose run --rm --no-deps app python`).
 The numbers are random: never put them in slides.
@@ -110,9 +124,8 @@ The numbers are random: never put them in slides.
 ### Output: `camera_sensitivity.parquet` (`CAMERA_SENSITIVITY`)
 Key: `camera_id` unique; exactly 100 rows, one per camera, **including** cameras with no rainy image
 (`n_rain = 0`, `sensitivity_pct` and `p_value` NaN). Build it with a left merge from all 100 cameras.
-`mock.camera_sensitivity` keeps only images whose camera × hour × weekday/weekend group has a dry
-baseline > 0 and then uses an **inner** merge, so a camera without such a baseline would be missing
-(on the mock data all 100 survive): change it to a left merge (`n_rain`/`n_dry` filled with 0) when moving it here.
+``camera_sensitivity` retains all cameras with a left merge. Rows without a usable dry baseline
+have zero counts and NaN estimates.
 
 | Column | dtype | Unit / allowed values | Example |
 |---|---|---|---|

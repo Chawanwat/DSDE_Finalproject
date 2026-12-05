@@ -117,9 +117,9 @@ Optional extra columns (allowed, the dashboard ignores them; use exactly these n
 
 Rows: exactly **100, one per camera**, including cameras with no rainy image (`n_rain = 0`,
 `sensitivity_pct` and `p_value` NaN). Build it with a **left** merge from all 100 cameras.
-The reference `dashboard/core/mock.py::camera_sensitivity` drops images without a dry baseline > 0
-and uses an **inner** merge, so a camera with no usable baseline would disappear (with the mock
-data all 100 cameras survive); switch it to a left merge when moving it to `analysis/`.
+The shared implementation is `src/bkk_cctv/analysis/rain_sensitivity.py::camera_sensitivity`;
+both the notebook and dashboard fallback use this calculation and retain cameras without a
+usable baseline.
 
 ## weather (contract `WEATHER`)
 | Column | Type | Meaning |

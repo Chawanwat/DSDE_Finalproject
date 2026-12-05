@@ -6,6 +6,10 @@ calculation goes to `src/bkk_cctv/analysis/rain_sensitivity.py`, see
 [`src/bkk_cctv/analysis/README.md`](../src/bkk_cctv/analysis/README.md) for the table contracts).
 Task split: `project.md` §7. Column meanings: [`docs/data_dictionary.md`](../docs/data_dictionary.md).
 
+Task 4's analysis is in `04_rain_sensitivity.ipynb`; use real `traffic_features.parquet` for
+deliverables. Set `USE_MOCK = True` only to explore before Task 3 has generated the real table;
+the notebook deliberately does not save mock-derived slide figures or Parquet output.
+
 | | From / to | File | Format |
 |---|---|---|---|
 | **Reads** | Task 3 (until then `dashboard/core/mock.py::mock_features(quality, cameras)`, same columns) | `data/processed/traffic_features.parquet` | `DASHBOARD_FEATURES`, 1 row per usable image |
@@ -18,6 +22,7 @@ Mock input until task 3 delivers `traffic_features.parquet` (same columns):
 import sys
 import pandas as pd
 from bkk_cctv.config import ROOT, load_config
+from bkk_cctv.analysis.rain_sensitivity import camera_sensitivity
 sys.path.insert(0, str(ROOT / "dashboard"))   # core/ is in dashboard/, not in src/
 from core import mock
 
@@ -28,7 +33,7 @@ cameras["camera_id"] = cameras["camera_id"].astype(str)  # int ids fail ("lam va
 bad = cameras["location_en"].isna() | cameras["location_en"].eq("connect BMAcctv")
 cameras.loc[bad, "location_en"] = cameras.loc[bad, "location"]  # same fallback as dashboard/core/data.py
 features = mock.mock_features(quality, cameras)          # DASHBOARD_FEATURES, 60,168 rows
-sens = mock.camera_sensitivity(features, cameras)        # CAMERA_SENSITIVITY, 100 rows
+sens = camera_sensitivity(features, cameras)             # CAMERA_SENSITIVITY, 100 rows
 ```
 Works from any folder (Jupyter at `localhost:8888`, or `docker compose run --rm --no-deps app python`).
 The numbers are random: never put them in slides.
@@ -37,15 +42,17 @@ Figures the slides expect from this task (file names in `reports/figures/`):
 
 | File | Shows |
 |---|---|
-| `10_rain_vs_baseline.png` | Traffic by rain phase (before / during / after / dry) as % vs the dry baseline |
-| `11_hourly_profile.png` | Vehicles per image by hour, raining vs not |
-| `12_sensitivity_distribution.png` | Histogram of `sensitivity_pct` over cameras, significant ones (FDR < 0.05) highlighted |
-| `13_top_cameras.csv` | Top 10 busier / emptier in rain (`camera_id`, `location_en`, `sensitivity_pct`, `p_value`, `q_value`) |
-| `14_congestion_by_phase.png` | Share of `free` / `busy` / `jammed` frames per rain phase (`analysis/congestion.py`) |
+| `10_rain_vs_baseline.png` | Bar chart of matched percent change by rain phase; the CSV includes camera/day cluster-bootstrap intervals |
+| `11_hourly_profile.png` | Line chart of hourly matched rain effect; CSV includes cluster-bootstrap intervals and sample counts |
+| `12_sensitivity_distribution.png` | Supporting histogram of camera `sensitivity_pct`, with FDR-significant cameras highlighted |
+| `13_camera_sensitivity_bar.png` + `13_top_cameras.csv` | Horizontal bars of the 10 highest / lowest camera scores; colors show FDR status and CSV includes intervals and locations |
+| `14_congestion_by_phase.png` + `.csv` | 2×2 pie charts of `free` / `busy` / `jammed` frame percentages by rain phase (`analysis/congestion.py`) |
 
 Rules: compare against the baseline (same camera, hour, weekday/weekend when dry), never a
 plain rain-vs-dry average (rain falls mostly in the quieter afternoon). Run the notebook top to
 bottom from a clean kernel before handing over; clear large outputs before committing.
+Intervals resample camera and calendar-day clusters. They describe uncertainty within this
+one-week dataset; they do not establish a causal or citywide effect.
 
 ## Done check
 ```python

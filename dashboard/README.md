@@ -3,8 +3,10 @@
 Streamlit app, 3 pages. Runs on mock data (needs `data/interim/quality.parquet`) until the
 pipeline writes the real files, then switches on its own (see "Data" below). With real
 features, charts and the sensitivity use only `in_analysis` rows (no night or incomplete camera-hours); the Image explorer lists every
-image. Until task 4 writes `camera_sensitivity.parquet`, the sensitivity is a quick estimate
-from the real features, shown with a blue "Provisional" badge.
+image. Task 4's `camera_sensitivity.parquet` is now written; if the file is missing (or fails
+its contract check), the dashboard falls back to computing sensitivity with
+`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` from the real features, marked
+"Provisional", while mock features remain marked as mock data.
 Task split: `project.md` §7. Column contracts: `bkk_cctv/schemas.py` and
 [`docs/data_dictionary.md`](../docs/data_dictionary.md).
 
@@ -119,8 +121,9 @@ these column names and the dashboard updates with no code change.
 Key columns:
 - `rain_phase`: `before` (≤ 2 h before rain) · `during` (hour with ≥ 0.5 mm) · `after` (≤ 2 h after) · `dry`
 - `sensitivity_pct`: % change in vehicles while raining vs the **same camera, hour and
-  weekday/weekend when dry**. `core/mock.py::camera_sensitivity` is a working first
-  version of this calculation; move it to `src/bkk_cctv/analysis/` for the real analysis.
+  weekday/weekend when dry**. It is calculated by the shared
+  `bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` function; `core/mock.py` only
+  creates mock feature rows.
 
 ## Mock data
 

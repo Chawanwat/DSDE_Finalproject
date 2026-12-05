@@ -50,8 +50,9 @@ Design choices and reasons:
    table (not the two reference csvs, `cctv_info.csv` and `camera_roads.csv`).
    Each stage should check them before writing, so a broken upstream stage fails
    immediately instead of silently corrupting the dashboard. Today manifest, quality,
-   detection, data_prep, weather, holidays and `build_features` (`DASHBOARD_FEATURES`) do;
-   only the sensitivity module (task 4, not written yet) does not. The check covers column names only, not dtypes or tz.
+   detection, data_prep, weather, holidays, `build_features` (`DASHBOARD_FEATURES`)
+   and the sensitivity module (task 4, `CAMERA_SENSITIVITY`) all do;
+   the check covers column names only, not dtypes or tz.
 
 6. **Reproducible environment with Docker Compose.** One image (`Dockerfile`)
    holds every Python dependency; `docker-compose.yml` adds a single-node

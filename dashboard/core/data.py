@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from bkk_cctv.analysis.rain_sensitivity import camera_sensitivity
 from bkk_cctv.config import load_config
 from bkk_cctv.schemas import CAMERA_SENSITIVITY, DASHBOARD_FEATURES, VEHICLE_COLS
 from core import mock
@@ -99,7 +100,7 @@ def load_all() -> dict:
         source["sensitivity"] = "real"
     else:
         source["sensitivity"] = "provisional" if source["features"] == "real" else "mock"
-        sens = mock.camera_sensitivity(features, cams)
+        sens = camera_sensitivity(features, cams)
     sens["camera_id"] = sens["camera_id"].astype(str)
 
     return {"features": features, "sensitivity": sens, "cameras": cams,

@@ -12,7 +12,6 @@ import numpy as np
 import pandas as pd
 
 from bkk_cctv.schemas import (
-    CAMERA_SENSITIVITY,
     DASHBOARD_FEATURES,
     VEHICLE_COLS,
 )
@@ -90,31 +89,3 @@ def mock_features(quality: pd.DataFrame, cameras: pd.DataFrame) -> pd.DataFrame:
     occ = 0.55 * (1 - np.exp(-total / (35 * view.to_numpy())))
     df["occupancy"] = np.clip(occ * rng.normal(1, 0.12, len(df)), 0, 1).round(4)
     return df[DASHBOARD_FEATURES].reset_index(drop=True)
-
-
-def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame) -> pd.DataFrame:
-    """Rain sensitivity per camera vs its own dry baseline.
-
-    A first version of the real analysis: baseline = mean vehicles for the same
-    camera, hour and weekday/weekend in dry hours; score = mean % above baseline
-    while raining, with a Welch t-test (rain vs dry ratios).
-    """
-    from scipy import stats
-
-    keys = ["camera_id", "hour", "is_weekend"]
-    dry = features[features["rain_phase"].eq("dry")]
-    baseline = dry.groupby(keys)["total"].mean().rename("baseline")
-    df = features.join(baseline, on=keys)
-    df = df[df["baseline"] > 0]
-    df["ratio"] = df["total"] / df["baseline"]
-
-    rows = []
-    for cam, g in df.groupby("camera_id"):
-        r_rain = g.loc[g["rain_phase"].eq("during"), "ratio"]
-        r_dry = g.loc[g["rain_phase"].eq("dry"), "ratio"]
-        p = stats.ttest_ind(r_rain, r_dry, equal_var=False).pvalue if len(r_rain) > 2 else np.nan
-        rows.append({"camera_id": cam, "n_rain": len(r_rain), "n_dry": len(r_dry),
-                     "sensitivity_pct": (r_rain.mean() - r_dry.mean()) * 100, "p_value": p})
-    out = cameras[["camera_id", "location_en", "latitude", "longitude"]].merge(
-        pd.DataFrame(rows), on="camera_id", how="inner")
-    return out[CAMERA_SENSITIVITY]

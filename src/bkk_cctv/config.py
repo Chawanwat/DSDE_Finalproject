@@ -36,4 +36,7 @@ def to_rel(path: Path) -> str:
 
 def resolve(path: str) -> Path:
     """Inverse of to_rel: relative -> absolute under ROOT; absolute stays as is."""
-    return ROOT / path
+    candidate = Path(path)
+    if candidate.is_absolute() or os.fspath(path).startswith(("/", "\\")):
+        return candidate
+    return ROOT / candidate

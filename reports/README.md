@@ -5,7 +5,7 @@ Task split: `project.md` §7.
 
 | | From / to | File | Format |
 |---|---|---|---|
-| **Receives** | Task 4 (analysis) | `reports/figures/1x_*.png`, `13_top_cameras.csv` | see [`notebooks/README.md`](../notebooks/README.md) |
+| **Receives** | Task 4 (analysis) | `reports/figures/1x_*.png`, `reports/figures/13_top_cameras.csv` | see [`notebooks/README.md`](../notebooks/README.md) |
 | | Task 5 (dashboard) | `reports/figures/2x_dashboard_*.png` | screenshots of the dashboard on **real** data (mock screenshots only as placeholders) |
 | | all | `docs/ARCHITECTURE.md`, `project.md` | pipeline description |
 | **Hands over** | course submission | `reports/slides/<team>_slides.pdf`, video link (YouTube, unlisted) | PDF 16:9; video ≤ 15 min |
@@ -21,7 +21,7 @@ Next to each chart, a `.csv` with the plotted numbers (so a figure can be redraw
 |---|---|---|
 | 0x | task 6 | `01_architecture.png` (pipeline diagram), `02_data_overview.png` (cameras map, image counts) |
 | 0x | task 1 (`analysis/data_prep`) | `03_data_funnel.png` (raw → analysis set), `04_coverage_heatmap.png` (usable images per camera-hour), `05_hourly_profile.png` (vehicles and brightness by time of day; not task 4's `11_hourly_profile`) |
-| 1x | task 4 | `10_rain_vs_baseline.png`, `11_hourly_profile.png`, `12_sensitivity_distribution.png`, `13_top_cameras.csv`, `14_congestion_by_phase.png` |
+| 1x | task 4 | `10_rain_vs_baseline.png` (phase bars), `11_hourly_profile.png` (hourly line), `12_sensitivity_distribution.png` (histogram), `13_camera_sensitivity_bar.png` (horizontal bars), `13_top_cameras.csv`, `14_congestion_by_phase.png` (2×2 pies), `14_congestion_by_phase.csv` |
 | 2x | task 5 | `20_dashboard_overview.png`, `21_dashboard_traffic_vs_normal.png`, `22_dashboard_rain_sensitivity.png`, `23_dashboard_image_viewer.png` |
 
 Dashboard screenshots: browser window 1920 × 1080, sidebar open, after

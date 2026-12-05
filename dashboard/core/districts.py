@@ -187,7 +187,7 @@ def hex_map(summary: pd.DataFrame, ink: str, height: int = 560) -> go.Figure:
         "<b>" + summary["name_en"] + "</b> · " + summary["name_th"] + "<br>" + summary["zone"]
         + "<br>" + summary["n_cams"].astype(str) + " cameras · mean Δ "
         + summary["mean_pct"].map("{:+.1f}%".format) + "<br>"
-        + (summary["share_up"] * 100).map("{:.0f}% of cameras busier in rain".format))
+        + (summary["share_up"] * 100).map("{:.0f}% of cameras with estimate > 0".format))
     dark = codes >= len(SENS_LEVELS) - 1  # the two strongest colours: white label
     fig.add_trace(go.Scatter(
         x=summary["x"], y=summary["y"], mode="markers+text", showlegend=False,

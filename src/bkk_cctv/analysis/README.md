@@ -84,21 +84,38 @@ Reference implementation of the rain-phase rule: `dashboard/core/mock.py::rain_p
 | **Hands over** | Task 5 (dashboard) | `data/processed/camera_sensitivity.parquet` | `CAMERA_SENSITIVITY`, 1 row per camera |
 | | Task 6 (slides) | `reports/figures/*.png` | see [`reports/README.md`](../../../reports/README.md) |
 
-`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` is the shared implementation used by
-the notebook and the dashboard fallback. `dashboard/core/mock.py` only generates mock features.
+`bkk_cctv.analysis.rain_sensitivity` is the shared implementation used by notebook 04 and the
+dashboard fallback. `dashboard/core/mock.py` only generates mock features. Every function uses
+only rows with `in_analysis == True` and raises `ValueError` if that column is missing.
 
-`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity(features, cameras)` returns one row per
-camera with the existing `CAMERA_SENSITIVITY` columns plus `q_value`. It matches dry baselines by
-camera × hour × weekday/weekend, filters to `in_analysis` when that flag is present, and retains
-cameras without a usable baseline with zero counts and NaN estimates. `add_baseline_ratio` and
-`rain_phase_summary` provide the shared matched-baseline calculation for notebook summaries.
-`cluster_bootstrap_mean_intervals` provides two-way camera/day bootstrap intervals for grouped
-means or contrasts. Welch p-values are NaN when there are fewer than three rainy or fewer than two
-dry observations.
+**Method (camera-hour level).** `camera_hour_table(features)` averages images into one row per
+camera × date × hour (`y` = mean `total`, `n_images`, `rain_phase`, `cell`). `rain_cells(features)`
+groups cameras whose hourly `rain_mm` series are identical into one rain cell (~9 on the real data):
+rain comes from a coarse weather grid, so those cameras do not see independent rain.
 
-The Task 4 notebook exports camera/day bootstrap intervals alongside the phase, hourly, and
-camera summaries. The data cover one week, so intervals are descriptive and should not be
-presented as causal or citywide inference.
+- `rain_effect_fe(features, cluster="cell_date")` — headline estimate. One pooled OLS
+  `log1p(y) ~ C(rain_phase, Treatment('dry')) + C(camera×hour) + hour×weekend + C(date)`
+  (one effect per observed camera × hour pair).
+  Camera×hour effects compare a camera with itself at the same time of day; hour×weekend
+  dummies (weekend camera-hours only, one reference hour dropped so the design stays full rank
+  with the date effects) let weekends have their own hourly shape; date effects absorb each
+  day's overall level (holidays, school days). Without the hour×weekend term the model blames
+  the quiet Saturday on rain (29 Aug was almost entirely rain hours: 828 during camera-hours,
+  3 dry, 26% of the week's rain camera-hours, so its weekend shape has no dry Saturday hours
+  to compare with): during −5.6% [−11.1, +0.2] (old spec, kept as a robustness line in
+  notebook 04). The term is added only when the data has both weekday and weekend
+  camera-hours. SE clustered by rain cell × date (`cluster="date"` is a robustness check).
+  Returns rows `before` / `during` / `after` with `pct = (exp(b) − 1) × 100`, 95% CI,
+  `p_value`, `n_cells`, `n_clusters`.
+- `camera_sensitivity(features, cameras)` — exploratory per-camera estimate on that camera's dry and
+  during camera-hours. The citywide hour×weekend shape estimated by the pooled model is first
+  subtracted from `log1p(y)` (offset, too few camera-hours per camera for 12 extra terms), then
+  `log1p(y)_adj ~ is_during + C(hour) + C(date)`, HC3 SE. NaN when fewer than 3 rainy
+  or 3 dry camera-hours (or rank-deficient). `q_value` = Benjamini–Hochberg over cameras with a p-value.
+
+**Limits.** One week (7 days), ~9 rain cells, so ~60 clusters: the estimates are descriptive for
+this week and these 100 cameras, not causal and not citywide. With 100 per-camera tests, read
+significance only from `q_value`.
 
 Mock input until task 3 delivers (same columns as the real file):
 ```python
@@ -115,26 +132,25 @@ cameras = pd.read_csv(p["reference"] / "cctv_info.csv").drop(columns=["ip_addres
 cameras["camera_id"] = cameras["camera_id"].astype(str)  # int ids fail ("lam value too large")
 bad = cameras["location_en"].isna() | cameras["location_en"].eq("connect BMAcctv")
 cameras.loc[bad, "location_en"] = cameras.loc[bad, "location"]  # same fallback as dashboard/core/data.py
-features = mock.mock_features(quality, cameras)          # DASHBOARD_FEATURES, 60,168 rows
+features = mock.mock_features(quality, cameras).assign(in_analysis=True)  # mock has no flag
 sens = camera_sensitivity(features, cameras)             # CAMERA_SENSITIVITY, 100 rows
 ```
 Works from any folder (Jupyter at `localhost:8888`, or `docker compose run --rm --no-deps app python`).
 The numbers are random: never put them in slides.
 
 ### Output: `camera_sensitivity.parquet` (`CAMERA_SENSITIVITY`)
-Key: `camera_id` unique; exactly 100 rows, one per camera, **including** cameras with no rainy image
-(`n_rain = 0`, `sensitivity_pct` and `p_value` NaN). Build it with a left merge from all 100 cameras.
-``camera_sensitivity` retains all cameras with a left merge. Rows without a usable dry baseline
-have zero counts and NaN estimates.
+Key: `camera_id` unique; exactly 100 rows, one per camera, **including** cameras without enough
+rainy camera-hours (`sensitivity_pct`, `p_value`, `q_value` NaN): `camera_sensitivity` left-merges
+the estimates onto all cameras. The file is gitignored; notebook 04 writes it.
 
 | Column | dtype | Unit / allowed values | Example |
 |---|---|---|---|
 | camera_id | str | | `"1028"` |
 | location_en, latitude, longitude | str, float, float | from `cctv_info.csv`; `location_en` cleaned as in the snippet above (NaN / `connect BMAcctv` → Thai `location`), never NaN | `"Red Bridge Intersection"`, `13.793`, `100.530` |
-| n_rain, n_dry | int | images with `rain_phase` `during` / `dry` that have a dry baseline; 0 if none | `58`, `402` |
-| sensitivity_pct | float | % change vs the camera's dry baseline (same camera, hour, weekday/weekend); +10 = 10 % more vehicles in rain; NaN if `n_rain == 0` | `12.4` |
-| p_value | float | 0–1, Welch t-test rain vs dry ratios; NaN if `n_rain` ≤ 2 | `0.013` |
-| *(optional)* q_value | float | 0–1, Benjamini–Hochberg FDR of `p_value` over all cameras (used by the slides; the dashboard still uses `p_value`) | `0.041` |
+| n_rain, n_dry | int | **camera-hours** (in-analysis) with `rain_phase` `during` / `dry`; 0 if none | `9`, `61` |
+| sensitivity_pct | float | % change in mean vehicles per image in a camera-hour during rain vs dry, same camera, adjusted for hour, weekday/weekend hourly pattern and date (`(exp(b) − 1) × 100`); NaN if < 3 rainy or < 3 dry camera-hours | `-4.2` |
+| p_value | float | 0–1, t-test of `is_during` with HC3 SE; NaN when `sensitivity_pct` is NaN | `0.31` |
+| q_value | float | 0–1, Benjamini–Hochberg FDR of `p_value` over cameras with a p-value; the dashboard colours cameras with `q_value < 0.05` | `0.88` |
 
 ### Congestion (`congestion.py`)
 `add_congestion(df)` needs `camera_id` and `occupancy`; it returns a copy with

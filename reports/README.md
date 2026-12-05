@@ -21,7 +21,7 @@ Next to each chart, a `.csv` with the plotted numbers (so a figure can be redraw
 |---|---|---|
 | 0x | task 6 | `01_architecture.png` (pipeline diagram), `02_data_overview.png` (cameras map, image counts) |
 | 0x | task 1 (`analysis/data_prep`) | `03_data_funnel.png` (raw → analysis set), `04_coverage_heatmap.png` (usable images per camera-hour), `05_hourly_profile.png` (vehicles and brightness by time of day; not task 4's `11_hourly_profile`) |
-| 1x | task 4 | `10_rain_vs_baseline.png` (phase bars), `11_hourly_profile.png` (hourly line), `12_sensitivity_distribution.png` (histogram), `13_camera_sensitivity_bar.png` (horizontal bars), `13_top_cameras.csv`, `14_congestion_by_phase.png` (2×2 pies), `14_congestion_by_phase.csv` |
+| 1x | task 4 | `10_rain_vs_baseline.png` (pooled fixed-effects % change before / during / after rain, 95% CI; camera×hour + hour×weekend + date FE; headline; footnote: "before" is a placebo-type check), `11_hourly_profile.png` (descriptive unadjusted mean vehicles per image in a camera-hour, by hour, dry vs during), `12_sensitivity_distribution.png` (exploratory per-camera histogram, q<0.05 highlighted), `13_camera_sensitivity_bar.png` (top / bottom 10 cameras with 95% CI), `13_top_cameras.csv`, `14_congestion_by_phase.png` (100% stacked bars, unmatched, descriptive), `14_congestion_by_phase.csv`; each PNG has a `.csv` of the plotted numbers |
 | 2x | task 5 | `20_dashboard_overview.png`, `21_dashboard_traffic_vs_normal.png`, `22_dashboard_rain_sensitivity.png`, `23_dashboard_image_viewer.png` |
 
 Dashboard screenshots: browser window 1920 × 1080, sidebar open, after

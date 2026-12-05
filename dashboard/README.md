@@ -3,10 +3,13 @@
 Streamlit app, 3 pages. Runs on mock data (needs `data/interim/quality.parquet`) until the
 pipeline writes the real files, then switches on its own (see "Data" below). With real
 features, charts and the sensitivity use only `in_analysis` rows (no night or incomplete camera-hours); the Image explorer lists every
-image. Task 4's `camera_sensitivity.parquet` is now written; if the file is missing (or fails
-its contract check), the dashboard falls back to computing sensitivity with
-`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` from the real features, marked
-"Provisional", while mock features remain marked as mock data.
+image. Task 4's `camera_sensitivity.parquet` is gitignored and produced by running notebook 04
+(`notebooks/04_rain_sensitivity.ipynb`). If the file is missing (or fails its contract check),
+the dashboard computes sensitivity live with
+`bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` from the real features (which must
+have `in_analysis`), marked
+"Provisional", while mock features remain marked as mock data. Per-camera significance uses
+`q_value < 0.05` (Benjamini–Hochberg) when the column exists, else `p_value < 0.05`.
 Task split: `project.md` §7. Column contracts: `bkk_cctv/schemas.py` and
 [`docs/data_dictionary.md`](../docs/data_dictionary.md).
 
@@ -44,8 +47,8 @@ the running server). Theme and error settings: `.streamlit/config.toml` (project
 
 | Page | URL | What it shows |
 |---|---|---|
-| Overview | `/` | KPIs, week timeline rain vs traffic (**click a point → that hour's images**), day × hour heatmap, weekday vs weekend, vehicle mix, top sensitive cameras, data sources |
-| Rain impact | `/rain_impact` | Sections (switch at the top, kept in `?section=`): *Rain phases* (before / during / after / dry vs dry baseline, one camera one day — **click a point → that camera's images for the hour**), *Traffic vs normal* (hour-by-hour map of coloured road pieces from OpenStreetMap, Play / slider, zoom; **click a camera → its images for that hour**), *Rain sensitivity* (hexagon district map or camera map, zone table; **click → images**) |
+| Overview | `/` | Answer box (pooled model estimate for rain hours with 95% CI and limits), KPIs, week timeline rain vs traffic (**click a point → that hour's images**), day × hour heatmap, weekday vs weekend, vehicle mix, highest per-camera estimates (exploratory), data sources |
+| Rain impact | `/rain_impact` | Sections (switch at the top, kept in `?section=`): *Rain phases* (model estimate per phase before / during / after vs dry, raw hourly profile raining vs not, one camera one day — **click a point → that camera's images for the hour**), *Traffic vs normal* (hour-by-hour map of coloured road pieces from OpenStreetMap, Play / slider, zoom; **click a camera → its images for that hour**), *Rain sensitivity* (hexagon district map or camera map, zone table; **click → images**) |
 | Image explorer | `/explorer` | Search frames by capture date / range, start–end capture time (default = the data's 06:00–21:01) and image quality; *Clear search* resets those three only (sidebar filters stay); results grouped by camera, 24 per page |
 
 Clicking any thumbnail opens the **image viewer** (dialog): full frame, camera, capture
@@ -120,10 +123,18 @@ these column names and the dashboard updates with no code change.
 
 Key columns:
 - `rain_phase`: `before` (≤ 2 h before rain) · `during` (hour with ≥ 0.5 mm) · `after` (≤ 2 h after) · `dry`
-- `sensitivity_pct`: % change in vehicles while raining vs the **same camera, hour and
-  weekday/weekend when dry**. It is calculated by the shared
-  `bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` function; `core/mock.py` only
-  creates mock feature rows.
+- `sensitivity_pct`: exploratory % change in mean vehicles per image in a camera-hour during
+  rain vs dry for the
+  **same camera**, adjusted for hour, the citywide weekday/weekend hourly pattern and date (per-camera
+  regression on camera-hours, HC3 SE);
+  `n_rain` / `n_dry` count camera-hours; `q_value` is the FDR-adjusted p-value. It is calculated
+  by the shared `bkk_cctv.analysis.rain_sensitivity.camera_sensitivity` function; `core/mock.py`
+  only creates mock feature rows.
+- Overview answer box and the *Rain phases* model chart: the pooled fixed-effects estimate
+  (camera×hour + hour×weekend + date) from `core.data.load_rain_effect` →
+  `rain_effect_fe`, all cameras and the whole week (sidebar filters do not apply); same numbers
+  as notebook 04 / `reports/figures/10_rain_vs_baseline.png`. A note on the "before rain" value
+  appears only when its CI excludes 0 (it cannot be a rain effect).
 
 ## Mock data
 
@@ -131,8 +142,10 @@ Real: camera ids, capture times, usable-image flags (`data/interim/quality.parqu
 names and coordinates (`cctv_info.csv`).
 Random (fixed seed): vehicle counts, coverage (occupancy), hourly rain.
 **Never put numbers from mock pages in slides**; every mock page shows an orange "Mock data" badge.
+On mock data the Overview answer box shows the model fitted to the random counts (the mock
+has a built-in rain effect), so its estimate is not a result. If the model cannot be fitted on
+some data, the box says "The rain model could not be fitted on this data."
 
-> Why compare with a baseline and not a plain average? Rain mostly falls in the
-> afternoon, when traffic is lower anyway. A plain "raining vs not raining"
-> average mixes up the rain effect with the time of day (on the mock data it
-> shows −0.1% when the built-in effect is +11%). `ui.vs_baseline()` handles this.
+> Why compare with a baseline and not a plain average? Rain hours are compared with dry
+> hours of the same camera, hour and day type: rain falls mostly around midday and the
+> afternoon, so a plain "raining vs not raining" average mixes rain with time of day. `ui.vs_baseline()` handles this.

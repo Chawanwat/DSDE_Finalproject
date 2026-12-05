@@ -124,9 +124,9 @@ def mock_banner(data: dict, tables: list[str]) -> None:
     if "sensitivity" in tables and data["source"]["sensitivity"] == "provisional":
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.badge("Provisional", icon=":material/hourglass_top:", color="blue")
-            st.caption("sensitivity: quick estimate from the real features (rain vs dry "
-                       "baseline, Welch t-test, no FDR correction) until the task 4 "
-                       "analysis file exists. Do not quote significance from it.")
+            st.caption("sensitivity: computed live with the Task 4 function because "
+                       "camera_sensitivity.parquet is missing or lacks the contract "
+                       "columns; re-run notebook 04.")
 
 
 def empty_state(message: str) -> None:
@@ -194,7 +194,7 @@ def sidebar_filters(features: pd.DataFrame, cameras: pd.DataFrame) -> None:
     """Global filters, drawn once in app.py (every run) and shared by every page."""
     sb = st.sidebar
     sb.subheader("Filters")
-    names = cameras.set_index("camera_id")["location_en"].to_dict()
+    names = cameras.set_index("camera_id")["location_short"].to_dict()
     cams = sorted(features["camera_id"].unique(), key=int)
     init_state("cam", cams, [])
     sb.multiselect("Cameras", cams, format_func=lambda c: f"{c} · {names.get(c, '')[:40]}",
@@ -232,11 +232,44 @@ def filter_summary() -> str:
     return " · ".join(parts)
 
 
+BEFORE_NOTE = ("The 'before rain' value differs from 0, but traffic cannot react to rain "
+               "that has not started: read it as a sign of how uncertain the model still is, "
+               "not as an effect.")
+
+
+def before_excludes_zero(fx: pd.DataFrame | None) -> bool:
+    """True when the 'before' phase 95% CI of the rain model does not cross 0."""
+    if fx is None or "before" not in set(fx["phase"]):
+        return False
+    row = fx.set_index("phase").loc["before"]
+    return bool(row["ci_low"] > 0 or row["ci_high"] < 0)
+
+
+def rain_effect_figure(fx: pd.DataFrame, height: int = 230):
+    """Model estimate per rain phase (data.load_rain_effect) as points with 95% CI bars."""
+    import plotly.graph_objects as go
+
+    fig = go.Figure(go.Scatter(
+        x=fx["phase"].map(PHASE_LABELS), y=fx["pct"], mode="markers+text",
+        text=fx["pct"].map("{:+.1f}%".format), textposition="middle right",
+        marker=dict(size=11, color=[PHASE_COLORS[p] for p in fx["phase"]]),
+        error_y=dict(type="data", symmetric=False, array=fx["ci_high"] - fx["pct"],
+                     arrayminus=fx["pct"] - fx["ci_low"], color=MUTED, thickness=2),
+        hovertemplate="%{x}: %{y:+.1f}%<extra></extra>"))
+    fig.add_hline(y=0, line_color=INK, line_width=1)
+    fig.update_layout(height=height, margin=dict(t=40, b=10), showlegend=False,
+                      title="Change vs dry hours (model, 95% CI)")
+    fig.update_yaxes(title_text="Change in vehicles / image", ticksuffix="%")
+    fig.update_xaxes(range=[-0.5, len(fx) - 0.3])  # room for the last value label
+    return fig
+
+
 def vs_baseline(df: pd.DataFrame) -> pd.Series:
     """Vehicles as a ratio of the camera's dry baseline at the same hour and day type.
 
     Removes rush-hour and weekend effects, so rain is compared like for like
-    (rain mostly falls in the afternoon, when traffic is lower anyway).
+    (rain falls mostly around midday and the afternoon, so a plain average
+    mixes rain with time of day).
     """
     keys = ["camera_id", "hour", "is_weekend"]
     base = df[df["rain_phase"].eq("dry")].groupby(keys)["total"].mean().rename("_base")

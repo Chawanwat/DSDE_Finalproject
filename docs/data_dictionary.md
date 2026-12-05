@@ -110,16 +110,62 @@ Optional extra columns (allowed, the dashboard ignores them; use exactly these n
 |---|---|---|
 | camera_id, latitude, longitude | str, float, float | From `cctv_info.csv` |
 | location_en | str | From `cctv_info.csv`, **cleaned like the dashboard** (`dashboard/core/data.py::load_cameras`): where it is NaN (1 camera) or `connect BMAcctv` (4 cameras), use the Thai `location`. Never NaN |
-| n_rain, n_dry | int | Images with `rain_phase == "during"` / `"dry"` used in the test (only images whose camera × hour × weekday/weekend group has a dry baseline > 0); 0 if none |
-| sensitivity_pct | float | % change in vehicles while raining vs the camera's dry baseline (same camera, hour, weekday/weekend); +10 = 10 % more; NaN if `n_rain == 0` (or no dry baseline) |
-| p_value | float | Welch t-test, rain vs dry ratios; NaN if `n_rain` ≤ 2 |
-| *(optional)* q_value | float | Benjamini–Hochberg FDR-adjusted `p_value` over all cameras (task 4). Not in the contract yet; the dashboard still marks significance with `p_value < 0.05` |
+| n_rain, n_dry | int | **Camera-hours** (not images) of this camera with `rain_phase == "during"` / `"dry"`, from `in_analysis` rows only; `before`/`after` hours are not used. 0 if none |
+| sensitivity_pct | float | % change in mean vehicles per image in a camera-hour while raining vs dry for this camera, after the citywide hour × weekend shape, hour-of-day and date effects: `(exp(b) − 1) × 100` (+10 = 10 % more). NaN if `n_rain < 3`, `n_dry < 3`, or the regression is rank-deficient |
+| p_value | float | t-test of `b` with HC3 (heteroskedasticity-robust) SE; NaN when `sensitivity_pct` is NaN |
+| q_value | float | Benjamini–Hochberg FDR-adjusted `p_value` over the cameras that have a p-value. Use `q_value < 0.05` to mark a camera significant |
+| *(extra)* ci_low, ci_high | float | 95 % CI of `sensitivity_pct` (from the HC3 SE, transformed like the estimate). Not in the contract |
 
-Rows: exactly **100, one per camera**, including cameras with no rainy image (`n_rain = 0`,
-`sensitivity_pct` and `p_value` NaN). Build it with a **left** merge from all 100 cameras.
+Method (per camera, exploratory): one row per camera × date × hour with outcome `y` = mean
+vehicles per image in a camera-hour (mean `total` over its usable images; `camera_hour_table`,
+which also carries `is_weekend` = Sat/Sun of the date). Camera-hours with a null `rain_phase`
+or null `y` are dropped by both estimators. Weekend hours have no commute peak, and Saturday
+29 Aug was almost entirely rain hours (828 `during` camera-hours, 3 dry), so its quieter
+weekend shape has no dry Saturday hours to compare with and a model with one hourly profile
+for all days reads it as a rain effect. Therefore the citywide hour × weekend shape is first estimated by the pooled model below (all cameras, all phases) and
+subtracted from `log1p(y)` as an offset (one camera has ~55 camera-hours, too few for 12 extra
+parameters). Then, per camera, on its `dry` and `during` hours: OLS
+`log_y_adj ~ is_during + C(hour) + C(date)` with HC3 SE. The offset is treated as known; HC3
+at this sample size (~21 parameters on ~55 rows) is conservative (about 2.5 % false positives
+at the 0.05 level in a null simulation on the real design, 600 camera fits), so "0 of 100
+significant" partly reflects low power; the estimates share the offset's error, so they are
+positively correlated and `q_value` is indicative only. One week of data and ~32 rainy
+camera-hours per camera, so individual estimates are noisy (real week: 100 cameras with a
+p-value, 0 with p < 0.05, 0 with q < 0.05); the headline is the pooled fixed-effects estimate,
+not this table.
+
+`rain_effect_fe` model: OLS on camera-hours
+`log1p(y) ~ C(rain_phase, Treatment('dry')) + C(camera×hour) + C(date) + wk_h07 + … + wk_h18`,
+where `C(camera×hour)` is one factor over the observed camera×hour pairs (so a camera never
+seen at some hour does not make the design rank-deficient; all-zero columns are also dropped)
+and `wk_hHH` = 1 on weekend camera-hours of hour HH (`weekend_hour_dummies`). A dummy is kept
+only if it is linearly independent of the camera×hour + date fixed effects (rain phases are
+deliberately left out of this check): this drops hours not seen on both a weekend and a
+weekday date for the same camera, and the first hour as reference (the full set adds up to the
+weekend days, already in the date fixed effects); weekend dates with disjoint hours each lose
+their own first hour. The `wk_h` terms are added only when the data has both weekend and
+weekday camera-hours. SE clustered by rain cell × date (default) or by date (`cluster="date"`,
+robustness check).
+
+When it cannot answer: `rain_effect_fe` raises ValueError when the design is saturated (e.g. a
+single date), rank-deficient (e.g. rain only at a few weekend hours of the only weekend date,
+so a phase cannot be told apart from the weekend shape), has fewer than 2 clusters, or has no
+dry camera-hours. `camera_sensitivity` raises ValueError on no dry camera-hours and when the
+weekend shape is confounded with a rain phase (it cannot remove the shape then); the dashboard
+then shows no per-camera estimates. When a phase's clustered SE is ~0 or the phase occurs in
+fewer than 2 clusters, its `pct` is kept but `ci_low`, `ci_high` and `p_value` are NaN.
+
+`rain_effect_fe` output (not saved as a file; one row per phase `before`/`during`/`after`):
+`phase, pct, ci_low, ci_high, p_value` (% change vs dry camera-hours, 95 % CI, cluster-robust p),
+`n_cells` (rain cells with any camera-hour in **that** phase), `n_clusters` and `n_camera_hours`
+(**model totals over all phases, dry included, repeated on every row**: not per-phase counts).
+Rain cells (`rain_cells`): cameras whose hourly `rain_mm` agrees on every shared hour, with at
+least one shared hour > 0 mm (9 cells in the real week).
+
+Rows: exactly **100, one per camera**, including cameras without enough hours (`n_rain`/`n_dry`
+may be 0, `sensitivity_pct`, `p_value`, `q_value` NaN). Built with a **left** merge from all 100 cameras.
 The shared implementation is `src/bkk_cctv/analysis/rain_sensitivity.py::camera_sensitivity`;
-both the notebook and dashboard fallback use this calculation and retain cameras without a
-usable baseline.
+both notebook 04 and the dashboard fallback use it. It needs the `in_analysis` column (raises if missing).
 
 ## weather (contract `WEATHER`)
 | Column | Type | Meaning |

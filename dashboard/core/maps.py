@@ -33,7 +33,7 @@ SENS_LEVELS = [
     (30, "+15 to +30%", "#f97316"),
     (np.inf, "More than +30%", "#b91c1c"),
 ]
-SENS_NONE = ("Not significant (p ≥ 0.05)", "#e2e6ea")
+SENS_NONE = ("Not significant", "#e2e6ea")
 
 
 def level_code(values, levels) -> np.ndarray:

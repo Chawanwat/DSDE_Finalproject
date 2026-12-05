@@ -40,10 +40,11 @@ HOLIDAYS = ["date", "name"]
 # rain_phase: "before" (≤2 h before rain) / "during" / "after" (≤2 h after) / "dry"
 DASHBOARD_FEATURES = FEATURES + ["is_weekend", "rain_mm", "is_raining", "rain_phase"]
 # data/processed/camera_sensitivity.parquet: one row per camera
-# sensitivity_pct: % change in vehicles vs the camera's own dry baseline
-# (same camera, hour, weekday/weekend) while it rains
+# sensitivity_pct: % change in mean vehicles per image in a camera-hour, rain vs dry, same camera
+# (after removing the citywide hour×weekend shape; hour + date fixed effects, HC3);
+# n_rain/n_dry are camera-hours; q_value = BH-adjusted p
 CAMERA_SENSITIVITY = ["camera_id", "location_en", "latitude", "longitude",
-                      "n_rain", "n_dry", "sensitivity_pct", "p_value"]
+                      "n_rain", "n_dry", "sensitivity_pct", "p_value", "q_value"]
 
 
 def check_columns(df: pd.DataFrame, required: list[str], table: str) -> None:

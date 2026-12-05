@@ -25,7 +25,7 @@ page_header("Image explorer",
 mock_banner(data, ["features"])
 
 images = data["images"]
-names = data["cameras"].set_index("camera_id")["location_en"].to_dict()
+names = data["cameras"].set_index("camera_id")["location_short"].to_dict()
 D0, D1 = images["day"].min().date(), images["day"].max().date()
 # Default time window = the data's own capture-time range (about 06:00–21:01)
 T0 = dt.time(*divmod(int(images["tod"].min()), 60))

@@ -45,7 +45,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | Weather | `scrape/weather.py` | ✅ Open-Meteo archive → `data/external/weather.parquet` 16,800 แถว (100 กล้อง × 168 ชม.) ตกอยู่ใน grid ~9 ช่อง; ฝนเฉลี่ยต่อวัน 2.4–21.1 mm (หนักสุด 29 ส.ค.) |
 | Holidays | `scrape/holidays.py` | ✅ Google Calendar iCal (256 วันหยุดราชการ 2021–2031) → `holidays.parquet` 0 แถว: ไม่มีวันหยุดใน 25–31 ส.ค. |
 | Source 3 | `scrape/osm_roads.py` | ✅ OpenStreetMap (Overpass) → ถนนที่แต่ละกล้องมอง `data/reference/camera_roads.csv` (100/100 กล้อง) |
-| Dashboard | `dashboard/` (ดู `dashboard/README.md`) | 🧪 3 หน้า (Overview, Rain impact, Image explorer) รันบน mock data · สลับเป็นข้อมูลจริงเองเมื่อมีไฟล์ตาม schema |
+| Dashboard | `dashboard/` (ดู `dashboard/README.md`) | ✅ 3 หน้า (Overview, Rain impact, Image explorer) รันบนข้อมูลจริง (`traffic_features`, `camera_sensitivity`) · ใช้ mock เฉพาะตอนไม่มีไฟล์ตาม schema |
 | Kafka | `stream/kafka_io.py` | ✅ smoke test ผ่านใน Docker · ⚪ ยังไม่ได้ตัดสินใจว่าจะใช้ทำอะไร |
 
 ## 4. ผลการ check code และการแก้ bug (2026-11-24)
@@ -92,7 +92,7 @@ download → manifest → quality → YOLO detect → features ← scrape (weath
 | 1 | **YOLO detection** ✅ เสร็จ 2026-12-04: รันทั้งชุด 60,168 ภาพ (yolo26s, Mac M4 CPU ~1.9 ชม.) มี checkpoint รายกล้อง (รันซ้ำ = ทำต่อ) และแบ่งเครื่องได้ด้วย `--shard i/n` แล้วรวมด้วย `--merge` วิธีอยู่ใน `src/bkk_cctv/detect/README.md` | `data/interim/quality.parquet` | `data/processed/detections.parquet` ตาม `DETECTIONS` (รวม `occupancy`) | `src/bkk_cctv/detect/` |
 | 2 | **Weather + Holidays scrapers**: ฝนรายชั่วโมงจาก Open-Meteo archive ตามพิกัดกล้อง 100 ตัว ช่วง 25–31 ส.ค. + วันหยุดจาก Google Calendar iCal (Nager ไม่มีข้อมูลไทย) เก็บเฉพาะวันหยุดในช่วง 25–31 ส.ค. (น่าจะได้ 0 แถว) | `cctv_info.csv` (lat/lon) | `data/external/weather.parquet` ตาม `WEATHER`, `data/external/holidays.parquet` ตาม `HOLIDAYS` | `scrape/weather.py`, `scrape/holidays.py` |
 | 3 | **build_features**: join ผลตรวจจับ + กล้อง + ฝน + วันหยุด แล้วคำนวณ `is_weekend`, `is_raining`, `rain_phase` เขียน unit test ด้วยข้อมูลปลอมชุดเล็กตามชื่อคอลัมน์ที่ตกลงกัน | ข้อมูลทดสอบที่สร้างเองตาม `DETECTIONS` + `WEATHER` | `data/processed/traffic_features.parquet` ตาม `DASHBOARD_FEATURES` | `analysis/build_features.py`, `tests/unit/test_features.py` (ต้องสร้างใหม่) |
-| 4 | **Rain sensitivity analysis**: ย้าย `camera_sensitivity` จาก `dashboard/core/mock.py` ไปเป็นโมดูลจริง แล้วทำ notebook: baseline (กล้อง × ชั่วโมง × weekday/weekend), score, t-test + FDR (Benjamini–Hochberg), ก่อน/ระหว่าง/หลังฝน, congestion จาก occupancy (ใช้ `congestion.py` ที่มีอยู่แล้ว) | `mock.mock_features()` (คอลัมน์เดียวกับของจริง) | `data/processed/camera_sensitivity.parquet` ตาม `CAMERA_SENSITIVITY` + กราฟใน `reports/figures/` | `analysis/rain_sensitivity.py`, `notebooks/`, `tests/unit/test_rain_sensitivity.py` |
+| 4 | **Rain sensitivity analysis**: ย้าย `camera_sensitivity` จาก `dashboard/core/mock.py` ไปเป็นโมดูลจริง แล้วทำ notebook: โมเดล fixed effects ระดับ camera-hour `log1p(y) ~ rain phase + camera×hour + hour×weekend + date` (SE cluster ตาม rain cell × date) แยกก่อน/ระหว่าง/หลังฝน, ค่ารายกล้อง (exploratory, HC3 + FDR Benjamini–Hochberg), congestion จาก occupancy (ใช้ `congestion.py` ที่มีอยู่แล้ว) | `mock.mock_features()` (คอลัมน์เดียวกับของจริง) | `data/processed/camera_sensitivity.parquet` ตาม `CAMERA_SENSITIVITY` + กราฟใน `reports/figures/` | `analysis/rain_sensitivity.py`, `notebooks/`, `tests/unit/test_rain_sensitivity.py` |
 | 5 | **Dashboard ต่อข้อมูลจริง**: พอไฟล์จากงาน 1/3/4 ออกมา ตรวจว่าทุกหน้าโหลดของจริง (ไม่มี badge "Mock data") แผนที่ถนนสี/hex เขตถูกต้อง แล้วเก็บภาพหน้าจอให้สไลด์ | dashboard ตอนนี้ (mock) + `camera_roads.csv` (มีแล้ว) | dashboard ที่ใช้ข้อมูลจริง + ภาพหน้าจอใน `reports/figures/` | `dashboard/` |
 | 6 | **Presentation**: สไลด์, architecture diagram, สคริปต์และวิดีโอ 15 นาที, โฟลเดอร์ Drive, โพสต์ Discord, README สุดท้าย | dashboard (ภาพหน้าจอใช้ mock วางไว้ก่อน แล้วเปลี่ยนเป็นของจริงจากงาน 5) + `docs/ARCHITECTURE.md` | สไลด์ PDF + วิดีโอ | `reports/`, `README.md`, `docs/ARCHITECTURE.md` |
 
@@ -110,9 +110,10 @@ README ของแต่ละงาน (รับอะไร / ส่งอ�
 
 - [x] `build_features.py`: join กล้อง + weather + holidays, แก้ `schemas.py` + `data_dictionary.md` พร้อมกัน
 - [x] `osm_roads.py`: OpenStreetMap roads (แหล่งที่ 3, แทน Traffy)
-- [ ] Notebook วิเคราะห์ rain sensitivity
+- [x] Notebook วิเคราะห์ rain sensitivity
 - [x] Dashboard mock (2026-12-03, ปรับ 2026-12-04): timeline ฝน vs รถ, heatmap, Traffic vs normal (เส้นถนนสี), Rain sensitivity (hex เขต / กล้อง); ตัด flood hotspots ออก
-- [ ] Dashboard: ต่อข้อมูลจริง (ต้องมี `traffic_features`, `camera_sensitivity` ตาม `schemas.py`)
+- [x] Dashboard: ต่อข้อมูลจริง (ต้องมี `traffic_features`, `camera_sensitivity` ตาม `schemas.py`)
+- [ ] ภาพหน้าจอ dashboard สำหรับสไลด์ `reports/figures/2x_dashboard_*.png` (ยังไม่มีไฟล์; วิธีถ่ายดู `reports/README.md`)
 - [ ] ตัดสินใจเรื่อง Kafka (replay stream หรือเก็บไว้เป็น infra)
 - [ ] Deliverables: architecture diagram, slides PDF, วิดีโอ 15 นาที (YouTube unlisted), Drive folder (anyone-with-link), โพสต์ Discord `#project-showroom`
 

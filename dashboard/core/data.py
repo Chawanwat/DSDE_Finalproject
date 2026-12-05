@@ -19,11 +19,12 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from bkk_cctv.analysis.rain_sensitivity import camera_sensitivity
+from bkk_cctv.analysis.rain_sensitivity import camera_sensitivity, rain_effect_fe
 from bkk_cctv.config import load_config
 from bkk_cctv.schemas import CAMERA_SENSITIVITY, DASHBOARD_FEATURES, VEHICLE_COLS
 from core import mock
 from core.districts import assign_districts
+from core.names import short_name
 
 # Image quality status shown in the Image explorer, derived from the quality flags
 # (first matching rule wins). A filter model only: nothing here is user-editable.
@@ -57,6 +58,7 @@ def load_cameras() -> pd.DataFrame:
     # 1 camera has no English name and 4 say "connect BMAcctv": use the Thai name
     bad = cams["location_en"].isna() | cams["location_en"].eq("connect BMAcctv")
     cams.loc[bad, "location_en"] = cams.loc[bad, "location"]
+    cams["location_short"] = cams["location_en"].map(short_name)  # place only, for pickers
     return assign_districts(cams)  # + district / district_en / zone (nearest centre)
 
 
@@ -100,11 +102,34 @@ def load_all() -> dict:
         source["sensitivity"] = "real"
     else:
         source["sensitivity"] = "provisional" if source["features"] == "real" else "mock"
-        sens = camera_sensitivity(features, cams)
+        # mock features have no in_analysis column (all rows count); real features pass as is,
+        # so a real file without in_analysis raises in camera_sensitivity
+        if source["features"] == "mock":
+            features = features.assign(in_analysis=True)
+        try:
+            sens = camera_sensitivity(features, cams)
+        except ValueError:  # e.g. no dry camera-hours: every camera without an estimate
+            sens = camera_sensitivity(features.iloc[:0], cams)
     sens["camera_id"] = sens["camera_id"].astype(str)
 
     return {"features": features, "sensitivity": sens, "cameras": cams,
             "images": build_images(quality, all_rows), "source": source}
+
+
+@st.cache_data(show_spinner="Fitting the rain model…")
+def load_rain_effect() -> pd.DataFrame | None:
+    """Pooled model estimate per rain phase (rain_effect_fe: before / during / after vs dry).
+
+    All cameras, whole week: sidebar filters do not apply. None when it cannot be fitted.
+    """
+    d = load_all()
+    features = d["features"]
+    if d["source"]["features"] == "mock":  # mock rows carry no prep flags
+        features = features.assign(in_analysis=True)
+    try:
+        return rain_effect_fe(features)
+    except (ValueError, KeyError, np.linalg.LinAlgError):
+        return None
 
 
 def build_images(quality: pd.DataFrame | None, features: pd.DataFrame) -> pd.DataFrame:
@@ -145,7 +170,7 @@ def build_images(quality: pd.DataFrame | None, features: pd.DataFrame) -> pd.Dat
         img.loc[missing, "rain_phase"] = city["rain_phase"].to_numpy()[near]
     img = img.drop(columns="_h")
 
-    img["is_weekend"] = img["captured_at"].dt.dayofweek >= 5
+    img["is_weekend"] = img["captured_at"].dt.day_of_week >= 5
     img["status"] = np.select(
         [img["is_usable"], img["is_duplicate"], img["too_blurry"], img["too_dark"],
          ~img["readable"]],

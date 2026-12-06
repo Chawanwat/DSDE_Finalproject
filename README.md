@@ -30,6 +30,7 @@ Details, by-class results and the wording rules: [docs/METHODS.md](docs/METHODS.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | design, folder layout, conventions, how each stage, the dashboard, the notebook and the figures work |
 | [docs/METHODS.md](docs/METHODS.md) | rain sources, model, results, robustness, wording standard, YOLO accuracy, limitations |
 | [docs/data_dictionary.md](docs/data_dictionary.md) | every table and column |
+| [Project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) | slides (PDF), video, processed data |
 
 ## Setup with Docker (recommended)
 
@@ -88,6 +89,30 @@ pip install pandas pyarrow pyyaml python-dotenv requests shapely scipy statsmode
 ```
 (The same list as CI, `.github/requirements-ci.in`: everything the test suite imports. CI installs
 the locked versions in `.github/requirements-ci.txt`.)
+
+## Use the processed data (skip the pipeline)
+
+The tables in `data/` are not in git, so a fresh clone opens the dashboard on "No data yet". To
+see the real results without re-running detection (~1.9 h on CPU), put the processed files from
+the [project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) at the same paths (~41 MB):
+
+```
+data/interim/quality.parquet
+data/processed/        detections.parquet, detections.json, traffic_features.parquet,
+                       traffic_features_gauge.parquet, camera_sensitivity.parquet
+data/external/         weather.parquet, weather_gauge.parquet, rain_gauges.parquet,
+                       rain_stations.parquet, holidays.parquet, osm_roads.json, bma_rain_raw/
+```
+
+Then restart the dashboard:
+
+```bash
+docker compose restart dashboard   # or: streamlit run dashboard/app.py
+```
+
+Every page should show real data with no orange "Mock data" badge. The Image explorer and the
+image viewer also need the images themselves:
+`docker compose --profile data up dataset` (Setup above).
 
 ## Run the pipeline
 
@@ -200,7 +225,7 @@ tests/               unit tests
 
 ## Limitations
 
-- **One week only.** 7 days (25–31 Aug 2026), 100 cameras, 06:00–19:00.
+- **One week only.** 7 days (25–31 Aug 2026), 100 cameras, daylight hours 06:00–18:59.
 - **Few rain events.** Almost all gauge rain fell in three storm afternoons (Sat 29, Sun 30,
   Mon 31 Aug), so the estimate is descriptive for this week and these cameras, not a general or
   causal claim; without Mon 31 Aug it is fragile. Numbers:

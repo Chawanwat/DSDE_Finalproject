@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from core.maps import SENS_LEVELS, level_code, level_color
+from core.maps import NO_DIM, SENS_LEVELS, level_code, level_color
 
 # code, English name, Thai name, zone, approx. centre (lat, lon)
 DISTRICTS = [
@@ -188,15 +188,15 @@ def hex_map(summary: pd.DataFrame, ink: str, height: int = 560) -> go.Figure:
         + "<br>" + summary["n_cams"].astype(str) + " cameras · mean Δ "
         + summary["mean_pct"].map("{:+.1f}%".format) + "<br>"
         + (summary["share_up"] * 100).map("{:.0f}% of cameras with estimate > 0".format))
-    dark = codes >= len(SENS_LEVELS) - 1  # the two strongest colours: white label
+    # the two strongest colours at each end: white label
+    dark = (codes >= 1) & ((codes <= 2) | (codes >= len(SENS_LEVELS) - 1))
     fig.add_trace(go.Scatter(
         x=summary["x"], y=summary["y"], mode="markers+text", showlegend=False,
         text=summary["district"], customdata=summary["district"], hovertext=hover,
         hoverinfo="text",
         textfont=dict(size=11, color=np.where(dark, "white",
                                               np.where(summary["n_cams"] > 0, ink, "#9aa5b1"))),
-        marker=dict(size=38, color="rgba(255,255,255,0.01)"),
-        selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1))))
+        marker=dict(size=38, color="rgba(255,255,255,0.01)"), **NO_DIM))
     # Legend: one square per level (the hexagons are shapes, not a colour axis)
     def swatch(label: str, color: str) -> go.Scatter:
         return go.Scatter(x=[None], y=[None], mode="markers", name=label,

@@ -16,12 +16,10 @@ from pathlib import Path
 import gdown
 
 from bkk_cctv.config import load_config
+from bkk_cctv.ingest.build_manifest import IMAGE_EXTS
 from bkk_cctv.log import get_logger
 
 log = get_logger("pipeline")
-
-IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
-
 
 DONE_MARKER = ".extract_complete"  # written only after a full, successful extraction
 

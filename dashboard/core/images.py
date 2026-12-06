@@ -15,6 +15,7 @@ import streamlit as st
 from PIL import Image, ImageDraw
 
 from bkk_cctv.config import load_config, resolve
+from bkk_cctv.schemas import VEHICLE_COLS
 from core.ui import PHASE_LABELS, QUALITY_LABELS
 
 log = logging.getLogger(__name__)
@@ -135,7 +136,7 @@ def _viewer(images: pd.DataFrame, names: dict, mock: bool) -> None:
         "Value": [f"{cam} · {names.get(cam, '')}",
                   row["captured_at"].strftime("%a %d %b %Y, %H:%M:%S") + " (Asia/Bangkok)",
                   _fmt(row["total"]),
-                  *(_fmt(row[c]) for c in ["car", "motorcycle", "bus", "truck"]),
+                  *(_fmt(row[c]) for c in VEHICLE_COLS),
                   _fmt(row["rain_mm"], "{:.1f}"), phase, ", ".join(flags)],
     })
 

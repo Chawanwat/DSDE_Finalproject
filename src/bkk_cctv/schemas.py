@@ -6,6 +6,15 @@ See docs/data_dictionary.md for column meanings.
 """
 import pandas as pd
 
+# Every timestamp column (captured_at, time, slot) is tz-aware in this zone
+TZ = "Asia/Bangkok"
+
+# Constants shared by the scrapers, build_features and the dashboard
+DATA_FIRST_DAY = "2026-08-25"   # the data week, local dates
+DATA_LAST_DAY = "2026-08-31"
+RAIN_THRESHOLD_MM = 0.5  # an hour with at least this much rain counts as raining
+PHASE_WINDOW_H = 2       # "before" / "after" = within this many hours of a rainy hour
+
 MANIFEST = ["camera_id", "captured_at", "path"]
 QUALITY = MANIFEST + ["readable", "brightness", "blur_var", "phash",
                       "too_dark", "too_blurry", "is_duplicate", "is_usable"]
@@ -27,6 +36,15 @@ PREP_FLAGS = ["path", "camera_id", "captured_at", "slot", *PREP_FLAG_COLS]
 # rain_mm = mm of rain in that hour (Open-Meteo end-of-hour sum shifted -1 h); temperature_c
 # and cloud_cover_pct = instantaneous values at `time` (not shifted).
 WEATHER = ["camera_id", "time", "rain_mm", "temperature_c", "cloud_cover_pct"]
+# BMA rain gauges (scrape/bma_rain.py), a second rain source measured on the ground:
+# data/external/rain_stations.parquet: one row per gauge (station_id str, WGS84 lat/lon)
+RAIN_STATIONS = ["station_id", "code", "name_en", "district_en", "latitude", "longitude"]
+# data/external/rain_gauges.parquet: one row per gauge per 5 minutes. time = the site's stamp,
+# tz-aware Asia/Bangkok, END of the 5 minutes; rain_5min_mm NaN = no reading
+RAIN_GAUGES = ["station_id", "time", "rain_5min_mm"]
+# data/external/weather_gauge.parquet: WEATHER (same meaning, rain_mm from the camera's nearest
+# usable gauge; NaN = hour not measured) + the gauge used and its distance from the camera in km
+WEATHER_GAUGE = WEATHER + ["station_id", "station_km"]
 # data/external/holidays.parquet: one row per Thai public holiday (may be empty).
 # date = calendar date, naive midnight (the one non-tz-aware column; see data_dictionary.md)
 HOLIDAYS = ["date", "name"]

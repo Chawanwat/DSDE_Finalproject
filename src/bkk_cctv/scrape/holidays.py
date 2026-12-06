@@ -3,7 +3,7 @@
 Source: "Holidays in Thailand" (en.th#holiday@group.v.calendar.google.com), no key.
 Nager.Date has no Thai data (HTTP 204), so it is not used.
 
-Output: data/external/holidays.parquet, contract HOLIDAYS (see scrape/README.md):
+Output: data/external/holidays.parquet, contract HOLIDAYS (docs/data_dictionary.md):
 one row per public holiday from 2026-08-25 to 2026-08-31. No holiday is expected
 in that week, so the file is probably empty (0 rows) but always has both columns.
 Observances (e.g. Mother's Day events marked "Observance") are not holidays.
@@ -19,18 +19,18 @@ import pandas as pd
 
 from bkk_cctv.config import load_config
 from bkk_cctv.log import get_logger
-from bkk_cctv.schemas import HOLIDAYS, check_columns
+from bkk_cctv.schemas import DATA_FIRST_DAY, DATA_LAST_DAY, HOLIDAYS, check_columns
 
-log = get_logger(__name__)
+log = get_logger("scrape")
 
 ICAL_URL = ("https://calendar.google.com/calendar/ical/"
             "en.th%23holiday%40group.v.calendar.google.com/public/basic.ics")
-FIRST_DAY = pd.Timestamp("2026-08-25")
-LAST_DAY = pd.Timestamp("2026-08-31")
+FIRST_DAY = pd.Timestamp(DATA_FIRST_DAY)
+LAST_DAY = pd.Timestamp(DATA_LAST_DAY)
 
 
 def fetch_raw() -> str:
-    import requests  # here, not at the top: CI runs the parsers without requests
+    import requests  # here, not at the top: the parsers work without requests installed
 
     r = requests.get(ICAL_URL, timeout=60)
     r.raise_for_status()

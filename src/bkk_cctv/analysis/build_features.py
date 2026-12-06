@@ -6,7 +6,7 @@ Reads  data/processed/detections.parquet   (DETECTIONS: one row per usable image
 Writes data/processed/traffic_features.parquet
        (DASHBOARD_FEATURES + optional extras, same rows and paths as detections)
 
-Added columns (spec: src/bkk_cctv/analysis/README.md, docs/data_dictionary.md):
+Added columns (spec: docs/data_dictionary.md):
   hour, weekday       local time of capture (captured_at is tz-aware Asia/Bangkok)
   is_weekend          Saturday or Sunday
   rain_mm             rain in the camera's area in that clock hour; 0.0 if no weather row
@@ -22,7 +22,9 @@ Added columns (spec: src/bkk_cctv/analysis/README.md, docs/data_dictionary.md):
                       is_night, is_dusk, hour_complete, camera_low_quality, count_outlier,
                       in_analysis. All rows are kept; task 4 filters on in_analysis.
 
-Run:  python -m bkk_cctv.analysis.build_features
+Run:  python -m bkk_cctv.analysis.build_features               (Open-Meteo rain, default)
+      python -m bkk_cctv.analysis.build_features --rain gauge  (BMA rain gauges: reads
+      weather_gauge.parquet, writes traffic_features_gauge.parquet)
 """
 import pandas as pd
 
@@ -32,16 +34,16 @@ from bkk_cctv.schemas import (
     DASHBOARD_FEATURES,
     DETECTIONS,
     HOLIDAYS,
+    PHASE_WINDOW_H,
     PREP_FLAGS,
+    RAIN_THRESHOLD_MM,
+    TZ,
     WEATHER,
     check_columns,
 )
 
 log = get_logger("pipeline")
 
-RAIN_THRESHOLD_MM = 0.5  # an hour with at least this much rain counts as raining
-PHASE_WINDOW_H = 2       # "before" / "after" = within this many hours of a rainy hour
-TZ = "Asia/Bangkok"
 # A few images without a weather row are filled as 0 mm / dry. More than this share
 # (or a camera with no weather at all) means the join failed (wrong week, id format,
 # camera missing from cctv_info): raise instead of filling the dry baseline with them.
@@ -80,12 +82,13 @@ def hourly_rain(weather: pd.DataFrame) -> pd.DataFrame:
     windows are in hours; a missing hour counts as 0.0 mm (same rule as a missing
     weather row in join_features).
     """
-    parts = []
+    parts, gaps = [], {}
     for cam, g in weather.sort_values(["camera_id", "time"]).groupby("camera_id", sort=False):
         g = g.set_index("time").asfreq("h")
-        n_gap = int(g["camera_id"].isna().sum())
+        # a missing row or a NaN rain_mm (e.g. an hour the rain gauge did not measure)
+        n_gap = int(g["rain_mm"].isna().sum())
         if n_gap:
-            log.warning(f"weather: camera {cam} has {n_gap} missing hour(s), counted as 0 mm")
+            gaps[cam] = n_gap
         rain = g["rain_mm"].fillna(0.0)
         wet = rain >= RAIN_THRESHOLD_MM
         parts.append(pd.DataFrame({
@@ -96,6 +99,10 @@ def hourly_rain(weather: pd.DataFrame) -> pd.DataFrame:
             "rain_prev_1h_mm": rain.shift(1).to_numpy(),
             "rain_prev_3h_mm": rain.rolling(3, min_periods=1).sum().shift(1).to_numpy(),
         }))
+    if gaps:
+        worst = sorted(gaps.items(), key=lambda kv: -kv[1])[:5]
+        log.warning(f"weather: {sum(gaps.values())} missing or unmeasured camera-hour(s) in "
+                    f"{len(gaps)} camera(s), counted as 0 mm; most: {worst}")
     if not parts:
         return pd.DataFrame(columns=["camera_id", "_hour", *_HOURLY])
     return pd.concat(parts, ignore_index=True)
@@ -176,12 +183,30 @@ def join_features(detections: pd.DataFrame, weather: pd.DataFrame,
     return out
 
 
-def build_features() -> pd.DataFrame:
+# rain source -> (weather table in data/external, output table in data/processed)
+RAIN_SOURCES = {
+    "grid": ("weather.parquet", "traffic_features.parquet"),               # Open-Meteo ~10 km
+    "gauge": ("weather_gauge.parquet", "traffic_features_gauge.parquet"),  # BMA rain gauges
+}
+
+
+def build_features(rain: str = "grid") -> pd.DataFrame:
+    """Build the features table. rain="grid" (default) uses Open-Meteo (scrape/weather.py);
+    rain="gauge" uses the nearest BMA rain gauge (scrape/bma_rain.py) and writes
+    traffic_features_gauge.parquet, same columns, so both rain sources can be compared."""
+    weather_name, out_name = RAIN_SOURCES[rain]
     cfg = load_config()
     p = cfg["paths"]
     detections = pd.read_parquet(p["processed"] / "detections.parquet")
-    weather = pd.read_parquet(p["external"] / "weather.parquet")
-    holidays = pd.read_parquet(p["external"] / "holidays.parquet")
+    weather = pd.read_parquet(p["external"] / weather_name)
+    holidays_path = p["external"] / "holidays.parquet"
+    if holidays_path.exists():
+        holidays = pd.read_parquet(holidays_path)
+    else:
+        log.warning("holidays.parquet not found: is_holiday is False for every image "
+                    "(run scrape.holidays to check the week)")
+        holidays = pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"),
+                                 "name": pd.Series(dtype="object")})
 
     df = join_features(detections, weather, holidays)
     flags_path = p["interim"] / "prep_flags.parquet"
@@ -191,12 +216,17 @@ def build_features() -> pd.DataFrame:
     else:
         log.warning(f"{flags_path.name} not found: run analysis.data_prep to add the "
                     "is_night / in_analysis flags")
-    df.to_parquet(p["processed"] / "traffic_features.parquet", index=False)
-    log.info(f"traffic_features: {len(df):,} rows, {df['camera_id'].nunique()} cameras, "
+    df.to_parquet(p["processed"] / out_name, index=False)
+    log.info(f"{out_name}: {len(df):,} rows, {df['camera_id'].nunique()} cameras, "
              f"phases {df['rain_phase'].value_counts().to_dict()}, "
              f"{int(df['is_holiday'].sum())} holiday rows")
     return df
 
 
 if __name__ == "__main__":
-    build_features()
+    import argparse
+
+    _ap = argparse.ArgumentParser(description="Build the analysis-ready features table")
+    _ap.add_argument("--rain", choices=sorted(RAIN_SOURCES), default="grid",
+                     help="rain source: grid = Open-Meteo, gauge = BMA rain gauges")
+    build_features(_ap.parse_args().rain)

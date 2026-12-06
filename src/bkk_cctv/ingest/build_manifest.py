@@ -9,13 +9,12 @@ import pandas as pd
 
 from bkk_cctv.config import load_config, to_rel
 from bkk_cctv.log import get_logger
-from bkk_cctv.schemas import MANIFEST, check_columns
+from bkk_cctv.schemas import MANIFEST, TZ, check_columns
 
 log = get_logger("pipeline")
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 TS_FORMAT = "%Y%m%d_%H%M%S"
-TZ = "Asia/Bangkok"
 
 
 def parse_image_path(path: Path) -> dict:

@@ -13,9 +13,7 @@ data/**
 !data/**/
 !data/**/.gitkeep
 !data/reference/*.csv
-!data/reference/README.md
 *.parquet
-*.duckdb
 
 # Model weights
 models/**

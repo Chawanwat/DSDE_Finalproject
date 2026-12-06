@@ -1,6 +1,8 @@
 import pandas as pd
+import pytest
 
 from bkk_cctv.analysis import data_prep as dp
+from bkk_cctv.schemas import PREP_FLAG_COLS
 
 
 def _quality(rows):
@@ -44,7 +46,7 @@ def test_build_flags_columns_and_in_analysis():
     f = dp.build_flags(q, _detections(q))
     assert list(f.columns) == dp.PREP_FLAGS
     assert len(f) == 14 and f["path"].is_unique
-    assert all(f[c].dtype == bool for c in dp.FLAG_COLS)
+    assert all(f[c].dtype == bool for c in PREP_FLAG_COLS)
     assert f["in_analysis"].sum() == 6
     assert not f.loc[f["is_night"], "in_analysis"].any()
     assert f.loc[f["captured_at"].dt.hour.eq(11), "hour_complete"].eq(False).all()
@@ -71,12 +73,8 @@ def test_camera_low_quality_and_outlier_are_flags_only():
 def test_build_flags_rejects_missing_detections():
     q = _quality([("1", "10:00", True, False, False), ("1", "10:10", True, False, False)])
     d = _detections(q).iloc[:1]
-    try:
+    with pytest.raises(ValueError, match="no detection row"):
         dp.build_flags(q, d)
-    except ValueError as e:
-        assert "no detection row" in str(e)
-    else:
-        raise AssertionError("expected ValueError")
 
 
 def test_funnel_counts_each_image_once():

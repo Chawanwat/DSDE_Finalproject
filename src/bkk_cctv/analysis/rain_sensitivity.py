@@ -1,32 +1,32 @@
 """Rain vs traffic: pooled fixed-effects estimate and per-camera sensitivity (task 4).
 
 Unit of analysis is the camera-hour (mean vehicles per usable image), built from the
-`in_analysis` rows only. Rain is assigned per Open-Meteo grid cell, so cameras that share
-an identical hourly rain series form one "rain cell"; standard errors are clustered on
-rain cell × date because rain hits a whole cell on a given day at once.
+`in_analysis` rows only. Cameras that share an identical hourly rain series (same Open-Meteo
+grid cell, or same BMA rain gauge) form one "rain cell"; standard errors are clustered on
+rain cell × date (or on date) because rain hits a whole cell on a given day at once.
 
-Weekend hours have a different daily profile (no morning/evening commute peak). Saturday
-29 Aug was almost entirely rain hours (828 "during" camera-hours, 3 dry), so its quieter
-weekend shape has no dry Saturday hours to compare with, and a model with one hourly profile
-for all days reads it as a rain effect. Both estimators therefore remove an hour × weekend
-pattern (see `weekend_hour_dummies`).
+Weekend hours have a different daily profile (no morning/evening commute peak), and most
+rain camera-hours fall on the weekend (grid rain: Saturday 29 Aug had 828 "during" and 3 dry
+camera-hours; gauge rain: 690 of 923 "during" camera-hours on Sat 29 / Sun 30 Aug), so a
+model with one hourly profile for all days reads the quieter weekend shape as a rain effect.
+Both estimators therefore remove an hour × weekend pattern (see `weekend_hour_dummies`).
 """
 import numpy as np
 import pandas as pd
 import patsy
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
-from scipy import sparse
+from scipy import sparse, stats
 
 from bkk_cctv.schemas import CAMERA_SENSITIVITY, DASHBOARD_FEATURES, check_columns
 
-RAIN_PHASES = ["dry", "before", "during", "after"]
 EFFECT_PHASES = ["before", "during", "after"]
 CAMERA_HOUR_COLUMNS = ["camera_id", "date", "hour", "is_weekend", "rain_phase", "y",
                        "n_images", "cell"]
 RAIN_EFFECT_COLUMNS = ["phase", "pct", "ci_low", "ci_high", "p_value",
-                       "n_cells", "n_clusters", "n_camera_hours"]
-SENSITIVITY_EXTRA = ["q_value", "ci_low", "ci_high"]
+                       "n_cells", "n_clusters", "n_camera_hours", "df"]
+TIME_FE = {"date": "C(date_key)", "date_hour": "C(date_hour)"}
+SENSITIVITY_EXTRA = ["ci_low", "ci_high"]  # returned after the CAMERA_SENSITIVITY columns
 MIN_HOURS = 3  # camera needs >= 3 rain and >= 3 dry camera-hours for a sensitivity
 PHASE_TERM = "C(rain_phase, Treatment('dry'))"
 # one factor per observed camera×hour (same span as C(camera_id):C(hour), but patsy's coding
@@ -198,8 +198,11 @@ def weekend_hour_dummies(table: pd.DataFrame) -> pd.DataFrame:
     return candidates.iloc[:, _independent(resid, (dummies ** 2).sum(axis=0))]
 
 
-def _model_table(features: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Camera-hour table with log_y, date_key and the weekend-hour dummies (+ their names).
+def _model_table(features: pd.DataFrame,
+                 weekend: bool = True) -> tuple[pd.DataFrame, list[str]]:
+    """Camera-hour table with log_y, the FE keys and the weekend-hour dummies (+ their names).
+
+    weekend=False skips the dummies (date×hour fixed effects absorb them).
 
     Camera-hours with a null rain_phase or null y are dropped (both estimators use this).
     Raises ValueError when rows remain but none is dry (no reference phase).
@@ -211,13 +214,22 @@ def _model_table(features: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     if not table["rain_phase"].eq("dry").any():
         raise ValueError("no dry camera-hours: the rain model needs a dry reference")
     table = _with_keys(table).assign(log_y=np.log1p(table["y"].astype(float)))
+    # date×hour key; the first date of each hour shares one reference level, because the
+    # camera×hour effects already carry each hour's level (else one collinearity per hour)
+    first = table.groupby("hour")["date_key"].transform("min")
+    table["date_hour"] = (table["date_key"] + "|" + table["hour"].astype(str)).where(
+        table["date_key"].ne(first), "0000-ref")
+    if not weekend:
+        return table, []
     dummies = weekend_hour_dummies(table)
     return pd.concat([table, dummies], axis=1), dummies.columns.tolist()
 
 
-def _pooled_design(table: pd.DataFrame, weekend_terms: list[str]) -> pd.DataFrame:
-    """Pooled design: phase + camera×hour + date (+ hour×weekend), no all-zero columns."""
-    return pd.concat([_design(table, BASE_TERMS), table[weekend_terms]], axis=1)
+def _pooled_design(table: pd.DataFrame, weekend_terms: list[str],
+                   time_fe: str = "date") -> pd.DataFrame:
+    """Pooled design: phase + camera×hour + time FE (+ hour×weekend), no all-zero columns."""
+    terms = f"{PHASE_TERM} + C(cam_hour) + {TIME_FE[time_fe]}"
+    return pd.concat([_design(table, terms), table[weekend_terms]], axis=1)
 
 
 def _check_identified(exog: np.ndarray, n_clusters: int) -> None:
@@ -228,46 +240,68 @@ def _check_identified(exog: np.ndarray, n_clusters: int) -> None:
     rank = _rank(_gram(exog))
     if rank < k:
         raise ValueError(f"pooled model is not identified: design rank {rank} < {k} columns "
-                         "(e.g. a phase confounded with the date or hour×weekend effects)")
+                         "(e.g. a phase confounded with the time or hour×weekend effects)")
     if n_clusters < 2:
         raise ValueError(f"need at least 2 clusters for clustered SE, got {n_clusters}")
 
 
-def rain_effect_fe(features: pd.DataFrame, cluster: str = "cell_date") -> pd.DataFrame:
+def rain_effect_fe(features: pd.DataFrame, cluster: str = "cell_date",
+                   time_fe: str = "date") -> pd.DataFrame:
     """Pooled % change in mean vehicles per image in a camera-hour, per phase vs dry.
 
-    OLS on camera-hours:
+    OLS on camera-hours, default spec (time_fe="date"):
         log1p(y) ~ phase (dry = reference) + C(camera×hour) + C(date)
                    + sum_h wk_h  (hour × weekend dummies, one reference hour dropped)
     i.e. each camera has its own hourly profile, each date its own level, and weekend hours
     their own shape relative to weekdays. The wk_h terms are added only when the data has
     both weekend and weekday camera-hours (`weekend_hour_dummies`); otherwise the model is
-    the same without them. Camera-hours with a null rain_phase or null y are dropped.
-    Raises ValueError when the design is rank-deficient or saturated (e.g. one date), has
-    fewer than 2 clusters, or has no dry camera-hours. SE clustered by rain cell × date
-    (default) or by date (`cluster="date"`, robustness check only).
-    pct = (exp(b) - 1) * 100 with a 95 % CI. All-zero columns (a camera never seen at some
-    hour) are dropped from the design first. For a phase whose clustered SE is ~0 or that
-    occurs in fewer than 2 clusters, pct is kept but ci_low, ci_high and p_value are NaN.
-    That rule is only a floor: a phase seen in just a few clusters still gets an interval
-    that is too narrow (on the real week each phase is in at least 54 of the 63 clusters).
+    the same without them. Robustness spec time_fe="date_hour":
+        log1p(y) ~ phase + C(camera×hour) + C(date×hour)
+    so each camera-hour is compared only with other cameras in the same date and clock hour;
+    the wk_h terms are not added (date×hour effects absorb them), and the phase is only
+    identified where cameras differ in phase within a date-hour.
 
-    n_cells is per phase (rain cells with any camera-hour in that phase); n_clusters and
-    n_camera_hours are model totals over ALL phases (dry included), repeated on each row.
+    Interpretation: the default spec compares rain hours with the same camera's same clock
+    hour on other days (plus the citywide weekend shape), not with other cameras at the same
+    moment (that is time_fe="date_hour"). Clustering by rain cell × date treats each
+    cell-day as independent, which is optimistic when one storm covers the whole city:
+    prefer cluster="date" for the headline when the rain comes from a few storms.
+
+    Inference: cluster-robust SE by rain cell × date (default) or by date (cluster="date"),
+    with statsmodels' small-sample factor G/(G-1) × (N-1)/(N-K) on the covariance, and CIs
+    and p-values from a t distribution with G - 1 degrees of freedom (G = number of
+    clusters; column `df`). pct = (exp(b) - 1) * 100 with a 95 % CI.
+
+    Camera-hours with a null rain_phase or null y are dropped; all-zero columns (a factor
+    level absent from the data) are dropped from the design. Raises ValueError when the
+    design is rank-deficient or saturated (e.g. one date), has fewer than 2 clusters, or
+    has no dry camera-hours. For a phase whose clustered SE is ~0 or that occurs in fewer
+    than 2 clusters, pct is kept but ci_low, ci_high and p_value are NaN. That rule is only
+    a floor: a phase seen in just a few clusters still gets an interval that is too narrow
+    (grid rain, real week: each phase is in at least 54 of the 63 cell×date clusters).
+
+    n_cells is per phase (rain cells with any camera-hour in that phase); n_clusters,
+    n_camera_hours and df are model totals over ALL phases (dry included), repeated on each
+    row.
     """
     if cluster not in ("cell_date", "date"):
         raise ValueError("cluster must be 'cell_date' or 'date'")
-    table, weekend_terms = _model_table(features)
+    if time_fe not in TIME_FE:
+        raise ValueError("time_fe must be 'date' or 'date_hour'")
+    table, weekend_terms = _model_table(features, weekend=time_fe == "date")
     if table.empty:
         raise ValueError("no in_analysis camera-hours to model")
     groups_key = (table["cell"].astype(str) + "|" + table["date_key"]
                   if cluster == "cell_date" else table["date_key"])
     groups = pd.factorize(groups_key)[0]
-    exog = _pooled_design(table, weekend_terms)
-    _check_identified(exog.to_numpy(), int(len(np.unique(groups))))
+    n_clusters = int(len(np.unique(groups)))
+    exog = _pooled_design(table, weekend_terms, time_fe)
+    _check_identified(exog.to_numpy(), n_clusters)
     fit = sm.OLS(table["log_y"], exog).fit(cov_type="cluster", cov_kwds={"groups": groups})
     with np.errstate(invalid="ignore"):  # a ~0 variance can come out slightly negative
-        ci, bse, pvalues = fit.conf_int(), fit.bse, fit.pvalues
+        bse = fit.bse
+    df = n_clusters - 1
+    t_crit = stats.t.ppf(0.975, df)
 
     rows = []
     for phase in EFFECT_PHASES:
@@ -275,19 +309,20 @@ def rain_effect_fe(features: pd.DataFrame, cluster: str = "cell_date") -> pd.Dat
         in_phase = table["rain_phase"].eq(phase)
         pct = ci_low = ci_high = p_value = np.nan
         if term in fit.params.index:
-            b = fit.params[term]
+            b, se = fit.params[term], bse[term]
             pct = (np.exp(b) - 1) * 100
             # a zero SE or a phase seen in a single cluster gives no usable inference
-            if bse[term] > 1e-10 and len(np.unique(groups[in_phase.to_numpy()])) >= 2:
-                low, high = ci.loc[term, 0], ci.loc[term, 1]
-                ci_low, ci_high = ((np.exp(v) - 1) * 100 for v in (low, high))
-                p_value = float(pvalues[term])
+            if se > 1e-10 and len(np.unique(groups[in_phase.to_numpy()])) >= 2:
+                ci_low, ci_high = ((np.exp(b + sign * t_crit * se) - 1) * 100
+                                   for sign in (-1, 1))
+                p_value = float(2 * stats.t.sf(abs(b / se), df))
         rows.append({
             "phase": phase, "pct": pct, "ci_low": ci_low, "ci_high": ci_high,
             "p_value": p_value,
             "n_cells": int(table.loc[in_phase, "cell"].nunique()),
-            "n_clusters": int(len(np.unique(groups))),
+            "n_clusters": n_clusters,
             "n_camera_hours": int(len(table)),
+            "df": df,
         })
     return pd.DataFrame(rows, columns=RAIN_EFFECT_COLUMNS)
 
@@ -366,10 +401,11 @@ def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame) -> pd.Data
     one camera has too few camera-hours for 12 extra parameters). Then for each camera,
     on its dry and during camera-hours: log_y_adj ~ is_during + C(hour) + C(date), HC3 SE.
     Without both weekend and weekday data there is no offset. The offset is treated as
-    known: HC3 at this size (~21 parameters on ~55 rows) is conservative (about 2.5 % false
-    positives at the 0.05 level in a null simulation on the real design, 600 camera fits),
-    so "0 of 100 significant" partly reflects low power; the estimates share the offset's
-    error, so they are positively correlated and q_value is indicative only.
+    known: HC3 at this size (grid rain: ~21 parameters on ~55 rows) is conservative (about
+    2.5 % false positives at the 0.05 level in a null simulation on the grid-rain design,
+    600 camera fits), so few significant cameras partly reflects low power; the estimates
+    share the offset's error, so they are positively correlated and q_value is indicative
+    only.
     Camera-hours with null rain_phase or y are dropped; raises ValueError when there are
     camera-hours but none is dry, or when the weekend shape is confounded with a rain
     phase (`weekend_hour_offset`). A camera gets NaN when it has < 3 rain or < 3 dry
@@ -413,4 +449,4 @@ def camera_sensitivity(features: pd.DataFrame, cameras: pd.DataFrame) -> pd.Data
     for column in ["sensitivity_pct", "p_value", "q_value", "ci_low", "ci_high"]:
         out[column] = out[column].astype(float)
     check_columns(out, CAMERA_SENSITIVITY, "camera_sensitivity")
-    return out[CAMERA_SENSITIVITY + [c for c in SENSITIVITY_EXTRA if c not in CAMERA_SENSITIVITY]]
+    return out[CAMERA_SENSITIVITY + SENSITIVITY_EXTRA]

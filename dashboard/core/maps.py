@@ -16,22 +16,26 @@ import pandas as pd
 import plotly.graph_objects as go
 
 OUTLINE = "#475569"
+# A click selects a point; keep every point at full strength (no dimming of the rest)
+NO_DIM = dict(selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)))
 
 # (upper bound, label, colour); the last bound is open-ended
 TRAFFIC_LEVELS = [
     (0.85, "Below normal (< −15%)", "#93c5fd"),
     (1.15, "Normal (±15%)", "#cbd5e1"),
-    (1.40, "Busier (+15 to +40%)", "#fdba74"),
-    (np.inf, "Much busier (> +40%)", "#ea580c"),
+    (1.40, "Above normal (+15 to +40%)", "#fdba74"),
+    (np.inf, "Far above normal (> +40%)", "#ea580c"),
 ]
 TRAFFIC_NONE = ("No data / filtered out", "#f1f3f5")
 
-SENS_LEVELS = [
-    (-5, "Fewer in rain (< −5%)", "#60a5fa"),
+SENS_LEVELS = [  # symmetric around 0: blues = fewer in rain, oranges = more
+    (-30, "Below −30%", "#1d4ed8"),
+    (-15, "−30 to −15%", "#3b82f6"),
+    (-5, "−15 to −5%", "#93c5fd"),
     (5, "Little change (±5%)", "#cbd5e1"),
     (15, "+5 to +15%", "#fdba74"),
     (30, "+15 to +30%", "#f97316"),
-    (np.inf, "More than +30%", "#b91c1c"),
+    (np.inf, "Above +30%", "#b91c1c"),
 ]
 SENS_NONE = ("Not significant", "#e2e6ea")
 
@@ -72,9 +76,7 @@ def point_traces(df: pd.DataFrame, code, levels, none, text, size: int = 13,
     sizes = np.where(code == 0, none_size, size)
     scale, bar = _scale(levels, none)
     n = len(levels)
-    # A click selects a camera; keep every dot at full strength (no dimming of the rest)
-    keep = dict(selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)))
-    common = dict(lat=df["latitude"], lon=df["longitude"], mode="markers", **keep,
+    common = dict(lat=df["latitude"], lon=df["longitude"], mode="markers", **NO_DIM,
                   customdata=df["camera_id"] if customdata is None else customdata,
                   showlegend=False)
     ring = go.Scattermap(**common, marker=dict(size=sizes + 3, color=OUTLINE), hoverinfo="skip")
@@ -122,11 +124,10 @@ def road_traces(segments: pd.DataFrame, cams: pd.DataFrame, code, text, customda
                 legendgroup=name, showlegend=core, legendrank=10 - k,
                 opacity=0.6 if core else 0.28,  # see-through, the basemap road shows below
                 line=dict(color=color, width=(2 if k == 0 else 4) if core else 3)))
-    keep = dict(selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)))
     traces.append(go.Scattermap(
         lat=cams["latitude"], lon=cams["longitude"], mode="markers", showlegend=False,
         marker=dict(size=6, color="#f8fafc", opacity=0.95), text=text, hoverinfo="text",
-        customdata=customdata, **keep))
+        customdata=customdata, **NO_DIM))
     return traces
 
 
@@ -138,13 +139,13 @@ _NOTE = dict(x=0.01, y=0.98, xref="paper", yref="paper", xanchor="left", yanchor
 
 def hourly_map(traces_at, title_at, hours: list[int], start: int, lat: pd.Series,
                lon: pd.Series, height: int = 580, pad: float = 0.35) -> go.Figure:
-    """Dark basemap with Play / Pause and an hour slider.
+    """Dark basemap with an hour slider (labels are full clock times, e.g. 14:00).
 
     traces_at(h) -> the traces for hour h (same number and order for every hour);
     title_at(h) -> the text of the box in the top-left corner.
     The view is fitted in the browser (map.fitbounds="locations", no center / zoom), so
     every camera is in view at any chart width (checked at 900 / 1280 / 1440 px); frames
-    change only the traces and the note, so a user's zoom survives Play and the slider.
+    change only the traces and the note, so a user's zoom survives moving the slider.
     map.bounds keeps panning / zooming inside the camera area ± pad degrees.
     """
     def note(h: int) -> dict:
@@ -166,14 +167,9 @@ def hourly_map(traces_at, title_at, hours: list[int], start: int, lat: pd.Series
         modebar=dict(orientation="v", bgcolor="rgba(15,23,42,0.7)", color="#94a3b8",
                      activecolor="#f8fafc"),
         annotations=[note(start)],
-        updatemenus=[dict(type="buttons", direction="left", x=0, y=-0.02, xanchor="left",
-                          yanchor="top", showactive=False, pad=dict(t=8, r=8),
-                          buttons=[dict(label="Play", method="animate",
-                                        args=[None, dict(anim, fromcurrent=True)]),
-                                   dict(label="Pause", method="animate",
-                                        args=[[None], dict(anim, frame=dict(duration=0))])])],
-        sliders=[dict(active=hours.index(start), x=0.14, len=0.86, y=-0.02, yanchor="top",
-                      pad=dict(t=8), currentvalue=dict(visible=False),
-                      steps=[dict(label=f"{h:02d}", method="animate", args=[[str(h)], anim])
+        sliders=[dict(active=hours.index(start), x=0, len=1, y=-0.02, yanchor="top",
+                      pad=dict(t=8, l=24, r=24), currentvalue=dict(visible=False),
+                      steps=[dict(label=f"{h:02d}:00", method="animate",
+                                  args=[[str(h)], anim])
                              for h in hours])])
     return fig

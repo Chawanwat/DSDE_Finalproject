@@ -15,6 +15,12 @@ models/
 logs/
 runs/
 *.parquet
-*.duckdb
 *.pt
 .DS_Store
+# Local-only files: agent scratch (large), editor settings, runtime state, notes, secrets
+.tmp_agent/
+.claude/
+.prefect/
+docs/reviews/
+docs/DEVELOPMENT_MEMORY.md
+.streamlit/secrets.toml

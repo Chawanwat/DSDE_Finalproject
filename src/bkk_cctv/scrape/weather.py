@@ -1,6 +1,6 @@
 """Hourly weather per camera from the Open-Meteo historical archive (no API key).
 
-Output: data/external/weather.parquet, contract WEATHER (see scrape/README.md):
+Output: data/external/weather.parquet, contract WEATHER (docs/data_dictionary.md):
 one row per camera per hour, 2026-08-25 00:00 to 2026-08-31 23:00 (100 × 168 rows).
 
 `time` is the START of the hour (tz Asia/Bangkok), so build_features joins it on
@@ -19,14 +19,13 @@ import pandas as pd
 
 from bkk_cctv.config import load_config
 from bkk_cctv.log import get_logger
-from bkk_cctv.schemas import WEATHER, check_columns
+from bkk_cctv.schemas import DATA_FIRST_DAY, DATA_LAST_DAY, TZ, WEATHER, check_columns
 
-log = get_logger(__name__)
+log = get_logger("scrape")
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-TZ = "Asia/Bangkok"
-FIRST_HOUR = pd.Timestamp("2026-08-25 00:00", tz=TZ)
-LAST_HOUR = pd.Timestamp("2026-08-31 23:00", tz=TZ)
+FIRST_HOUR = pd.Timestamp(f"{DATA_FIRST_DAY} 00:00", tz=TZ)
+LAST_HOUR = pd.Timestamp(f"{DATA_LAST_DAY} 23:00", tz=TZ)
 HOURLY = ["precipitation", "temperature_2m", "cloud_cover"]
 CHUNK = 50      # locations per request (keeps the URL short)
 RETRIES = 3
@@ -46,7 +45,7 @@ def is_retryable(status: int) -> bool:
 
 
 def _get(params: dict) -> list[dict]:
-    import requests  # here, not at the top: CI runs the parsers without requests
+    import requests  # here, not at the top: the parsers work without requests installed
 
     for attempt in range(1, RETRIES + 1):
         try:
@@ -68,7 +67,6 @@ def _get(params: dict) -> list[dict]:
             raise RuntimeError(f"Open-Meteo failed after {RETRIES} tries ({problem})")
         log.warning("Open-Meteo request failed (%s), retry %d/%d", problem, attempt, RETRIES)
         time.sleep(5 * attempt)
-    raise AssertionError("unreachable")
 
 
 def fetch_raw(cameras: pd.DataFrame) -> list[dict]:

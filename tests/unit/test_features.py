@@ -1,10 +1,25 @@
+import importlib
+import sys
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 import pytest
 
-from bkk_cctv.analysis.build_features import OUTPUT, add_prep_flags, hourly_rain, join_features
-from bkk_cctv.schemas import DASHBOARD_FEATURES, HOLIDAYS, PREP_FLAG_COLS
-
-TZ = "Asia/Bangkok"
+from bkk_cctv.analysis.build_features import (
+    OUTPUT,
+    _phase,
+    add_prep_flags,
+    hourly_rain,
+    join_features,
+)
+from bkk_cctv.schemas import (
+    DASHBOARD_FEATURES,
+    HOLIDAYS,
+    PREP_FLAG_COLS,
+    RAIN_THRESHOLD_MM,
+    TZ,
+)
 
 
 def _weather(rain_by_hour: dict, cam="11", start="2026-08-25 00:00", hours=48):
@@ -194,3 +209,19 @@ def test_tz_aware_holiday_date_is_rejected():
     hol = pd.DataFrame({"date": pd.to_datetime(["2026-08-25"]).tz_localize(TZ), "name": ["x"]})
     with pytest.raises(ValueError, match="naive"):
         join_features(_detections(["2026-08-25 09:00"]), _weather({}), hol)
+
+
+def test_dashboard_mock_labels_phases_with_the_pipeline_rule():
+    dash = Path(__file__).resolve().parents[2] / "dashboard"
+    sys.path.insert(0, str(dash))
+    try:
+        mock = importlib.import_module("core.mock")
+    finally:
+        sys.path.remove(str(dash))
+    rng = np.random.default_rng(0)
+    hours = pd.date_range("2026-08-25", periods=168, freq="h", tz=TZ)
+    rain = pd.Series(np.where(rng.random(168) < 0.15, rng.gamma(2.0, 2.0, 168), 0.0), index=hours)
+    expected = _phase(rain >= RAIN_THRESHOLD_MM)
+    assert set(expected) == {"dry", "before", "during", "after"}
+    pd.testing.assert_series_equal(mock.rain_phase(rain), expected, check_names=False)
+

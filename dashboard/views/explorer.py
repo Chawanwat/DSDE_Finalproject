@@ -21,7 +21,8 @@ data = load_all()
 MOCK = data["source"]["features"] == "mock"  # counts / rain in the viewer
 page_header("Image explorer",
             "Search the CCTV frames by capture time (taken from the file name, Asia/Bangkok). "
-            "Cameras, day type and rain phase come from the sidebar filters.")
+            "Cameras, day type and rain phase come from the sidebar filters; "
+            "'Clear search' does not reset them.")
 mock_banner(data, ["features"])
 
 images = data["images"]
@@ -62,21 +63,26 @@ st.session_state.setdefault("x_t0", _url_time("t0", T0))
 st.session_state.setdefault("x_t1", _url_time("t1", T1))
 init_state("x_q", statuses, statuses)
 
-with st.form("x_search", border=True):
-    c1, c2, c3 = st.columns([2, 1, 1])
-    c1.date_input("Capture date or range", min_value=D0, max_value=D1, key="x_dates",
-                  format="DD/MM/YYYY", persist_state="session",
-                  help="Pick one day, or a start and an end day")
-    c2.time_input("From (capture time)", key="x_t0", step=600, persist_state="session")
-    c3.time_input("To (capture time)", key="x_t1", step=600, persist_state="session")
-    st.pills("Image quality", statuses, selection_mode="multi",
-             format_func=lambda s: f"{QUALITY_LABELS[s]} ({counts[s]:,})", key="x_q",
-             persist_state="session")
-    with st.container(horizontal=True):
-        st.form_submit_button("Search", type="primary", icon=":material/search:")
-        st.form_submit_button("Clear search", icon=":material/restart_alt:", on_click=_clear,
-                              help="Resets date, time and image quality. The sidebar filters "
-                                   "(cameras, day type, rain phase) stay as they are.")
+# One Search button; the filters open when it is pressed (widgets inside a popover stay
+# mounted, so the search survives closing it)
+with st.popover("Search", icon=":material/search:", type="primary"):
+    with st.form("x_search", border=False):
+        st.date_input("Capture date or range", min_value=D0, max_value=D1, key="x_dates",
+                      format="DD/MM/YYYY", persist_state="session",
+                      help="Pick one day, or a start and an end day")
+        c2, c3 = st.columns(2)
+        c2.time_input("From (capture time)", key="x_t0", step=600, persist_state="session")
+        c3.time_input("To (capture time)", key="x_t1", step=600, persist_state="session")
+        st.pills("Image quality", statuses, selection_mode="multi",
+                 format_func=lambda s: f"{QUALITY_LABELS[s]} ({counts[s]:,})", key="x_q",
+                 persist_state="session")
+        with st.container(horizontal=True):
+            st.form_submit_button("Apply", type="primary", icon=":material/check:")
+            st.form_submit_button("Clear search", icon=":material/restart_alt:",
+                                  on_click=_clear,
+                                  help="Resets date, time and image quality. The sidebar "
+                                       "filters (cameras, day type, rain phase) stay as they "
+                                       "are.")
 
 # ---- Filter (vectorised over the whole image index) ------------------------------
 dates = st.session_state.get("x_dates", DEFAULTS["x_dates"])
@@ -123,8 +129,6 @@ with st.container(horizontal=True, gap="small"):
              icon=":material/event:", color="gray")
     st.badge(", ".join(PHASE_LABELS[p] for p in f["phase"]) or "No rain phase",
              icon=":material/rainy:", color="gray")
-st.caption("Sidebar filters (cameras, day type, rain phase) also apply here; "
-           "'Clear search' does not reset them.")
 if not f["day"] or not f["phase"] or not quality:
     st.caption("A status group has nothing selected, so nothing can match. Use 'All' to reset it.")
 

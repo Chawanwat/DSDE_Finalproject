@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from bkk_cctv.analysis import rain_sensitivity
 from bkk_cctv.analysis.rain_sensitivity import (
@@ -157,7 +158,7 @@ def test_rain_effect_fe_recovers_planted_effect_despite_day_effects():
     result = rain_effect_fe(_panel(rain_effect=0.20)).set_index("phase")
 
     assert result.columns.tolist() == ["pct", "ci_low", "ci_high", "p_value", "n_cells",
-                                       "n_clusters", "n_camera_hours"]
+                                       "n_clusters", "n_camera_hours", "df"]
     assert result.index.tolist() == ["before", "during", "after"]
     assert result.loc["during", "pct"] == pytest.approx(20, abs=2)
     assert result.loc["during", "ci_low"] < result.loc["during", "pct"] \
@@ -166,6 +167,7 @@ def test_rain_effect_fe_recovers_planted_effect_despite_day_effects():
     assert result["n_clusters"].eq(2 * len(DATES)).all()
     assert result["n_cells"].eq(2).all()
     assert result["n_camera_hours"].eq(len(CELL_OF) * len(DATES) * len(HOURS)).all()
+    assert result["df"].eq(2 * len(DATES) - 1).all()
 
 
 def test_before_after_hours_are_not_in_the_dry_reference():
@@ -203,22 +205,11 @@ WEEK_RAIN = {"A": {2: {7, 8, 9, 10, 17, 18}},
 
 
 def _weekend_panel(rain_effect=0.20, seed=1):
-    """Like _panel, but weekdays have commute peaks, weekends a flat profile at 70 %."""
-    rng = np.random.default_rng(seed)
-    rows = []
-    for c, (camera, cell) in enumerate(CELL_OF.items()):
-        for d, day in enumerate(WEEK):
-            weekend = day.day_of_week >= 5
-            for hour in HOURS:
-                phase = "during" if hour in WEEK_RAIN[cell].get(d, set()) else "dry"
-                level = (150 + 10 * c + 5 * hour) * (0.7 if weekend else PEAK.get(hour, 1.0))
-                level *= 1 + rain_effect if phase == "during" else 1
-                for minute in (0, 30):
-                    ts = pd.Timestamp(day.date()).tz_localize(TZ) + pd.Timedelta(
-                        hours=hour, minutes=minute)
-                    total = int(round(level * np.exp(rng.normal(0, 0.01))))
-                    rows.append(_row(len(rows), camera, ts, total, phase))
-    return pd.DataFrame(rows, columns=COLUMNS)
+    """Thu 27 - Mon 31 Aug, rain as in WEEK_RAIN (see _saturday_panel for the profile)."""
+    def phase_of(cell, day, hour):
+        return "during" if hour in WEEK_RAIN[cell].get(day - WEEK[0].day, set()) else "dry"
+
+    return _saturday_panel(phase_of, days=WEEK.day, rain_effect=rain_effect, seed=seed)
 
 
 def _without_weekend_term(monkeypatch):
@@ -353,10 +344,11 @@ def test_missing_camera_hour_does_not_break_the_fit():
     assert scores["sensitivity_pct"].between(16, 24).all()
 
 
-def _saturday_panel(phase_of, days=(26, 27, 28, 29), rain_effect=0.0):
-    """Like _weekend_panel on the given August days; phase_of(cell, day, hour) -> phase."""
+def _saturday_panel(phase_of, days=(26, 27, 28, 29), rain_effect=0.0, seed=2):
+    """Like _panel on the given August days, but weekdays have commute peaks (PEAK) and
+    weekends a flat profile at 70 %; phase_of(cell, day, hour) -> phase."""
     rows = []
-    rng = np.random.default_rng(2)
+    rng = np.random.default_rng(seed)
     for c, (camera, cell) in enumerate(CELL_OF.items()):
         for day_no in days:
             day = pd.Timestamp(f"2026-08-{day_no}")
@@ -469,6 +461,49 @@ def test_nullable_int8_hour_gives_the_same_result():
     cams = _cameras(*CELL_OF)
     pd.testing.assert_frame_equal(camera_sensitivity(nullable, cams),
                                   camera_sensitivity(features, cams))
+
+
+# --- small-sample inference and the date×hour robustness spec ----------------------------
+
+@pytest.mark.parametrize("cluster, n_clusters", [("date", len(DATES)),
+                                                  ("cell_date", 2 * len(DATES))])
+def test_ci_and_p_use_t_with_clusters_minus_one_df(cluster, n_clusters):
+    rng = np.random.default_rng(5)
+    features = _panel(rain_effect=0.10)
+    features["total"] = (features["total"] * np.exp(rng.normal(0, 0.1, len(features)))
+                         ).round().astype("int64")
+    during = rain_effect_fe(features, cluster=cluster).set_index("phase").loc["during"]
+    df = n_clusters - 1
+    b = np.log1p(during["pct"] / 100)
+    se = abs(b) / stats.t.isf(during["p_value"] / 2, df)  # SE implied by the t-test
+    half_width = (np.log1p(during["ci_high"] / 100) - np.log1p(during["ci_low"] / 100)) / 2
+
+    assert during["df"] == df
+    assert half_width / se == pytest.approx(stats.t.ppf(0.975, df), rel=1e-6)
+    assert half_width > 1.96 * se * 1.05  # clearly wider than the normal interval
+
+
+def test_date_hour_fixed_effects_recover_effect_when_cameras_differ_within_date_hour():
+    # cells A and B rain at different hours, so within a date-hour some cameras are dry
+    result = rain_effect_fe(_panel(rain_effect=0.20), time_fe="date_hour").set_index("phase")
+    assert result.loc["during", "pct"] == pytest.approx(20, abs=2)
+    assert np.isfinite(result.loc["during", ["ci_low", "ci_high", "p_value"]].astype(float)).all()
+
+    # the weekend shape is absorbed by the date×hour effects: no wk_h terms needed
+    weekend = rain_effect_fe(_weekend_panel(rain_effect=0.20), time_fe="date_hour")
+    assert weekend.set_index("phase").loc["during", "pct"] == pytest.approx(20, abs=2)
+
+
+def test_date_hour_fixed_effects_not_identified_when_all_cameras_share_the_phase():
+    def same_everywhere(cell, day, hour):
+        return "during" if (day, hour) in ((27, 11), (27, 12), (29, 8), (29, 9)) else "dry"
+
+    features = _saturday_panel(same_everywhere, days=(27, 28, 29, 30, 31))
+    assert np.isfinite(rain_effect_fe(features).set_index("phase").loc["during", "pct"])
+    with pytest.raises(ValueError, match="pooled model is not identified"):
+        rain_effect_fe(features, time_fe="date_hour")
+    with pytest.raises(ValueError, match="time_fe"):
+        rain_effect_fe(features, time_fe="hour")
 
 
 # --- per-camera sensitivity ------------------------------------------------------------

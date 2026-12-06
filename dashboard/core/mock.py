@@ -6,19 +6,19 @@ Random (seeded): vehicle counts, coverage (occupancy) and hourly rain.
 
 Every table here has exactly the columns of the real contract in
 bkk_cctv.schemas, so replacing a mock table with the real file needs no
-dashboard change. Delete this module once all real tables exist.
+dashboard change. This module is the fallback when the feature tables are missing.
 """
 import numpy as np
 import pandas as pd
 
 from bkk_cctv.schemas import (
     DASHBOARD_FEATURES,
+    PHASE_WINDOW_H,
+    RAIN_THRESHOLD_MM,
     VEHICLE_COLS,
 )
 
 SEED = 42
-RAIN_THRESHOLD_MM = 0.5  # an hour with at least this much rain counts as raining
-PHASE_WINDOW_H = 2       # "before" / "after" = within this many hours of rain
 
 
 def mock_rain(start: pd.Timestamp, end: pd.Timestamp, rng: np.random.Generator) -> pd.Series:

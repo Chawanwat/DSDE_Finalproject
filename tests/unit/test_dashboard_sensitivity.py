@@ -84,58 +84,14 @@ def test_dashboard_fallback_survives_a_failing_rain_model(monkeypatch):
 
 
 def test_dashboard_fallback_uses_shared_camera_sensitivity(monkeypatch):
-    root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "dashboard"))
-    dashboard_data = importlib.import_module("core.data")
+    # one camera, 3 weekdays x 12 hours, 2 images per hour; rain (+20 %) on 3 hours a day
+    def level(hour):
+        return 100 + 5 * hour
 
-    features_path = Path("traffic_features.parquet")
-    paths = {
-        "features": features_path,
-        "sensitivity": Path("camera_sensitivity.parquet"),
-        "quality": Path("quality.parquet"),
-        "cameras": Path("cctv_info.csv"),
-        "roads": Path("camera_roads.csv"),
-    }
-    # one camera, 3 days x 12 hours, 2 images per hour; rain (+20 %) on 3 hours a day
-    rng = np.random.default_rng(0)
-    rows = []
-    rain_hours = {"2026-08-25": {8, 12, 15}, "2026-08-26": {9, 13, 16},
-                  "2026-08-27": {10, 12, 14}}
-    for day, rainy in rain_hours.items():
-        for hour in range(6, 18):
-            raining = hour in rainy
-            level = (100 + 5 * hour) * (1.2 if raining else 1.0)
-            for minute in (0, 30):
-                ts = pd.Timestamp(f"{day} {hour:02}:{minute:02}", tz="Asia/Bangkok")
-                total = int(round(level * np.exp(rng.normal(0, 0.01))))
-                rows.append({
-                    "path": f"img_{len(rows)}.jpg", "camera_id": "1", "captured_at": ts,
-                    "car": total, "motorcycle": 0, "bus": 0, "truck": 0, "total": total,
-                    "occupancy": 0.1, "hour": hour, "weekday": ts.day_name(),
-                    "is_weekend": False, "rain_mm": 1.0 if raining else 0.0,
-                    "is_raining": raining, "rain_phase": "during" if raining else "dry",
-                    "in_analysis": True,
-                })
-    features = pd.DataFrame(rows)
-    cameras = pd.DataFrame({
-        "camera_id": ["1"],
-        "location_en": ["Camera 1"],
-        "latitude": [13.7],
-        "longitude": [100.5],
-    })
-
-    def read_real(path, _required):
-        return features.copy() if path == features_path else None
-
-    monkeypatch.setattr(dashboard_data, "_paths", lambda: paths)
-    monkeypatch.setattr(dashboard_data, "load_cameras", lambda: cameras.copy())
-    monkeypatch.setattr(dashboard_data, "_real", read_real)
-
-    dashboard_data.load_all.clear()
-    try:
-        result = dashboard_data.load_all()
-    finally:
-        dashboard_data.load_all.clear()
+    features = _feature_rows({"2026-08-25": ({8, 12, 15}, level),
+                              "2026-08-26": ({9, 13, 16}, level),
+                              "2026-08-27": ({10, 12, 14}, level)})
+    result = _load_with(monkeypatch, features)
 
     assert result["source"]["sensitivity"] == "provisional"
     sens = result["sensitivity"]

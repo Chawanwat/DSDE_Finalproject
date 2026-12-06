@@ -43,6 +43,9 @@ HALF_LEN_M = 300      # each side of the camera: the stretch it actually sees ("
 MAX_LEN_M = 1200      # each side of the camera: longest "nearest camera" extension
 STEP_M = 20           # point spacing along the road
 ROUND_M = 25          # bends are rounded off over up to this many metres
+# cctv_info.csv columns used: id, position and the descriptions read by _road_hints
+CAMERA_COLS = ["camera_id", "latitude", "longitude", "location", "location_detail",
+               "location_en", "location_detail_en"]
 
 
 def _paths() -> dict:
@@ -226,7 +229,7 @@ def _rows(run, cid, part_no, inv, name, highway, snap_m) -> list[dict]:
 
 def main(offline: bool = False) -> pd.DataFrame:
     p = _paths()
-    cams = pd.read_csv(p["cameras"])
+    cams = pd.read_csv(p["cameras"], usecols=CAMERA_COLS)  # never ip_address
     raw = json.loads(p["raw"].read_text()) if offline else fetch(cams)
     seg = build_segments(raw, cams)
     seg.to_csv(p["out"], index=False)

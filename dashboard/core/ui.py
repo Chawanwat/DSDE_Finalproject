@@ -4,10 +4,13 @@ Filters are a *filter model derived from the data* (day type, rain phase, image
 quality). Their selection is mirrored into the URL query string, so it survives
 a page refresh and can be shared as a link.
 """
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
+
+from bkk_cctv.schemas import TZ
 
 # ---- Look and feel (one accent colour, neutral greys) ------------------------
 ACCENT = "#2563eb"          # same as primaryColor in .streamlit/config.toml
@@ -15,15 +18,14 @@ ACCENT_LIGHT = "#93c5fd"
 INK = "#1f2933"
 MUTED = "#64748b"
 GRID = "#eef0f3"
-TZ = "Asia/Bangkok"
 MAP_PAD = 0.35              # degrees around the cameras: how far the maps can pan
 
 PHASE_ORDER = ["before", "during", "after", "dry"]
 PHASE_LABELS = {"before": "Before rain", "during": "During rain",
                 "after": "After rain", "dry": "Dry"}
 PHASE_COLORS = {"before": "#94a3b8", "during": ACCENT, "after": ACCENT_LIGHT, "dry": "#d6dae0"}
-DAY_TYPES = ["weekday", "weekend"]
-DAY_LABELS = {"weekday": "Weekday", "weekend": "Weekend"}
+DAY_TYPES = ["weekday", "weekend", "holiday"]
+DAY_LABELS = {"weekday": "Weekday", "weekend": "Weekend", "holiday": "Holiday"}
 QUALITY_LABELS = {"usable": "Usable", "blurry": "Blurry", "frozen": "Frozen / duplicate",
                   "dark": "Too dark", "unreadable": "Unreadable"}
 
@@ -50,7 +52,33 @@ MAP_CONFIG = {"scrollZoom": False, "displayModeBar": False}
 # inside the camera area ± MAP_PAD, so it can no longer drift off to other provinces
 MAP_ZOOM_CONFIG = {"scrollZoom": True, "displayModeBar": True, "displaylogo": False,
                    "modeBarButtonsToRemove": ["toImage"]}
-CHART_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]}
+CHART_CONFIG = {"displayModeBar": False}  # minimal: no toolbar over the charts
+
+# Readable line length on wide screens, more air between blocks, quieter chrome.
+# Only layout / spacing: colours and fonts stay in .streamlit/config.toml.
+_PAGE_CSS = """
+<style>
+[data-testid="stMainBlockContainer"] {max-width: 1180px; padding-top: 4.5rem;
+                                      padding-bottom: 4rem;}
+[data-testid="stMainBlockContainer"] h1 {letter-spacing: -0.01em;}
+[data-testid="stMainBlockContainer"] h2, [data-testid="stMainBlockContainer"] h3
+    {padding-top: 0.2rem; padding-bottom: 0.2rem;}
+[data-testid="stMetricLabel"] p {color: #64748b; font-size: 0.82rem;}
+[data-testid="stMetricDelta"] {color: #64748b; font-size: 0.8rem;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p
+    {color: #64748b; opacity: 1;}
+[data-testid="stPopover"] button[kind="tertiary"]
+    {color: #94a3b8; padding: 0 0.15rem; min-height: 1.6rem;}
+[data-testid="stPopover"] button[kind="tertiary"]:hover {color: #2563eb;}
+[data-testid="stExpander"] details {border-color: #eef0f3;}
+[data-testid="stDataFrame"] {border-radius: 0.5rem;}
+</style>
+"""
+
+
+def page_style() -> None:
+    """Shared page layout (called once per run in app.py)."""
+    st.html(_PAGE_CSS)
 
 
 def chart(fig, key: str | None = None, selectable: bool = False, is_map: bool = False,
@@ -108,9 +136,34 @@ def map_layout(fig, lat: pd.Series, lon: pd.Series, height: int) -> None:
 
 
 # ---- Page furniture ------------------------------------------------------------
-def page_header(title: str, caption: str) -> None:
-    st.title(title)
-    st.caption(caption)
+def info(*texts: str | None) -> None:
+    """Explanations live behind a small (i) button instead of grey text on the page."""
+    texts = [t for t in texts if t]
+    if texts:
+        with st.popover("", icon=":material/info:", type="tertiary"):
+            for t in texts:
+                st.markdown(t)
+
+
+def _heading(kind, title: str, texts) -> None:
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        kind(title, width="content")
+        info(*texts)
+
+
+def page_header(title: str, *texts: str | None) -> None:
+    _heading(st.title, title, texts)
+
+
+def section(title: str, *texts: str | None) -> None:
+    """Subheader with its explanation behind an (i) button; air above it."""
+    st.space("medium")
+    _heading(st.subheader, title, texts)
+
+
+def label(title: str, *texts: str | None) -> None:
+    """Small bold label above a chart / table, explanation behind an (i) button."""
+    _heading(lambda t, width: st.markdown(f"**{t}**", width=width), title, texts)
 
 
 def mock_banner(data: dict, tables: list[str]) -> None:
@@ -125,8 +178,8 @@ def mock_banner(data: dict, tables: list[str]) -> None:
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.badge("Provisional", icon=":material/hourglass_top:", color="blue")
             st.caption("sensitivity: computed live with the Task 4 function because "
-                       "camera_sensitivity.parquet is missing or lacks the contract "
-                       "columns; re-run notebook 04.")
+                       "camera_sensitivity.parquet is missing, lacks the contract columns, "
+                       "or was built from a different rain source; re-run notebook 04.")
 
 
 def empty_state(message: str) -> None:
@@ -174,12 +227,12 @@ def _set(key: str, value: list) -> None:
 
 
 def status_pills(label: str, options: list[str], labels: dict, key: str,
-                 container=st, persist: bool = False) -> list[str]:
+                 container=st) -> list[str]:
     """Multi-select pills (selected = filled accent) + All / None actions, synced to ?key=."""
     init_state(key, options, list(options))
     with container.container(gap="small"):
         st.pills(label, options, selection_mode="multi", format_func=lambda o: labels.get(o, o),
-                 key=key, width="stretch", persist_state="session" if persist else None)
+                 key=key, width="stretch")
         with st.container(horizontal=True, gap="small"):
             st.button("All", key=f"{key}_all", type="tertiary", icon=":material/done_all:",
                       on_click=_set, args=(key, list(options)))
@@ -201,6 +254,8 @@ def sidebar_filters(features: pd.DataFrame, cameras: pd.DataFrame) -> None:
                    key="cam", placeholder="All cameras")
     url_write("cam", list(st.session_state.get("cam") or []), [])
     status_pills("Day type", DAY_TYPES, DAY_LABELS, key="day", container=sb)
+    if "is_holiday" not in features or not features["is_holiday"].any():
+        sb.caption("No public holiday falls in this week's data, so Holiday matches no images.")
     status_pills("Rain phase", PHASE_ORDER, PHASE_LABELS, key="phase", container=sb)
 
 
@@ -211,6 +266,14 @@ def active_filters() -> dict:
             "phase": st.session_state.get("phase", PHASE_ORDER)}
 
 
+def day_type(df: pd.DataFrame) -> pd.Series:
+    """weekday / weekend / holiday per row; a public holiday (is_holiday) wins over the weekday."""
+    kind = df["is_weekend"].map({True: "weekend", False: "weekday"})
+    if "is_holiday" in df:
+        kind = kind.mask(df["is_holiday"].fillna(False).astype(bool), "holiday")
+    return kind
+
+
 def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
     """Apply the sidebar filters (vectorised). Works on features and on the image index."""
     f = active_filters()
@@ -218,7 +281,7 @@ def apply_filters(df: pd.DataFrame) -> pd.DataFrame:
     if f["cam"]:
         mask &= df["camera_id"].isin(f["cam"])
     if set(f["day"]) != set(DAY_TYPES):
-        mask &= df["is_weekend"].map({True: "weekend", False: "weekday"}).isin(f["day"])
+        mask &= day_type(df).isin(f["day"])
     if set(f["phase"]) != set(PHASE_ORDER):
         mask &= df["rain_phase"].isin(f["phase"])
     return df[mask]
@@ -232,46 +295,72 @@ def filter_summary() -> str:
     return " · ".join(parts)
 
 
-BEFORE_NOTE = ("The 'before rain' value differs from 0, but traffic cannot react to rain "
-               "that has not started: read it as a sign of how uncertain the model still is, "
-               "not as an effect.")
-
-
-def before_excludes_zero(fx: pd.DataFrame | None) -> bool:
-    """True when the 'before' phase 95% CI of the rain model does not cross 0."""
-    if fx is None or "before" not in set(fx["phase"]):
-        return False
-    row = fx.set_index("phase").loc["before"]
-    return bool(row["ci_low"] > 0 or row["ci_high"] < 0)
+def _estimate_figure(x: pd.Series, est: pd.DataFrame, colors: list, size: int, height: int,
+                     y_title: str):
+    """Markers with 95% CI bars and a +x.x% label, 0 line; one point per row of est."""
+    fig = go.Figure(go.Scatter(
+        x=x, y=est["pct"], mode="markers+text",
+        text=est["pct"].map("{:+.1f}%".format), textposition="middle right",
+        marker=dict(size=size, color=colors),
+        error_y=dict(type="data", symmetric=False, array=est["ci_high"] - est["pct"],
+                     arrayminus=est["pct"] - est["ci_low"], color=MUTED, thickness=2),
+        hovertemplate="%{x}: %{y:+.1f}%<extra></extra>"))
+    fig.add_hline(y=0, line_color=INK, line_width=1)
+    fig.update_layout(height=height, margin=dict(t=10, b=10), showlegend=False)
+    fig.update_yaxes(title_text=y_title, ticksuffix="%")
+    fig.update_xaxes(range=[-0.5, len(est) - 0.3])  # room for the last value label
+    return fig
 
 
 def rain_effect_figure(fx: pd.DataFrame, height: int = 230):
-    """Model estimate per rain phase (data.load_rain_effect) as points with 95% CI bars."""
-    import plotly.graph_objects as go
+    """Model estimate per rain phase (data.load_rain_models()["total"]), 95% CI bars."""
+    return _estimate_figure(fx["phase"].map(PHASE_LABELS), fx,
+                            [PHASE_COLORS[p] for p in fx["phase"]], 11, height,
+                            "Change in vehicles / image")
 
-    fig = go.Figure(go.Scatter(
-        x=fx["phase"].map(PHASE_LABELS), y=fx["pct"], mode="markers+text",
-        text=fx["pct"].map("{:+.1f}%".format), textposition="middle right",
-        marker=dict(size=11, color=[PHASE_COLORS[p] for p in fx["phase"]]),
-        error_y=dict(type="data", symmetric=False, array=fx["ci_high"] - fx["pct"],
-                     arrayminus=fx["pct"] - fx["ci_low"], color=MUTED, thickness=2),
-        hovertemplate="%{x}: %{y:+.1f}%<extra></extra>"))
-    fig.add_hline(y=0, line_color=INK, line_width=1)
-    fig.update_layout(height=height, margin=dict(t=40, b=10), showlegend=False,
-                      title="Change vs dry hours (model, 95% CI)")
-    fig.update_yaxes(title_text="Change in vehicles / image", ticksuffix="%")
-    fig.update_xaxes(range=[-0.5, len(fx) - 0.3])  # room for the last value label
-    return fig
+
+CLASS_FIG_LABELS = {"total": "All vehicles", "car": "Cars", "motorcycle": "Motorcycle class",
+                    "bus": "Buses", "truck": "Trucks", "occupancy": "Road cover"}
+
+
+def class_effect_figure(by_class: pd.DataFrame, height: int = 250):
+    """'During rain' estimate per outcome (data.load_rain_models()["by_class"]), 95% CI bars.
+
+    Filled accent = clear (p < 0.05), light = not clear; 'All vehicles' in ink.
+    """
+    bc = by_class.dropna(subset=["pct"])
+    clear = bc["p_value"].lt(0.05) & bc["ci_low"].notna()
+    colors = [INK if o == "total" else (ACCENT if c else ACCENT_LIGHT)
+              for o, c in zip(bc["outcome"], clear, strict=True)]
+    return _estimate_figure(bc["outcome"].map(CLASS_FIG_LABELS), bc, colors, 10, height,
+                            "Change vs dry hours")
 
 
 def vs_baseline(df: pd.DataFrame) -> pd.Series:
     """Vehicles as a ratio of the camera's dry baseline at the same hour and day type.
 
     Removes rush-hour and weekend effects, so rain is compared like for like
-    (rain falls mostly around midday and the afternoon, so a plain average
-    mixes rain with time of day).
+    (rain falls mostly in the afternoon, so a plain average mixes rain with
+    time of day).
+
+    When a camera has no dry image at that hour for that day type (e.g. it rained on both
+    weekend afternoons), the baseline is its dry level at that hour on the other day type,
+    scaled by the camera's own weekend / weekday ratio over the hours where it has both
+    (city-wide ratio if it has none). Without this the whole map is "no data" in a storm.
     """
-    keys = ["camera_id", "hour", "is_weekend"]
-    base = df[df["rain_phase"].eq("dry")].groupby(keys)["total"].mean().rename("_base")
-    b = df.join(base, on=keys)["_base"]
+    keys = ["camera_id", "hour"]
+    dry = df[df["rain_phase"].eq("dry")]
+    base = dry.groupby([*keys, "is_weekend"])["total"].mean().unstack("is_weekend")
+    base = base.reindex(columns=[False, True])
+    both = base.dropna()
+    sums = both.groupby("camera_id").sum()
+    cam_ratio = sums[True] / sums[False].where(sums[False] > 0)
+    city = both[True].sum() / both[False].sum() if both[False].sum() > 0 else np.nan
+    ratio = cam_ratio.reindex(base.index.get_level_values("camera_id")).fillna(city).to_numpy()
+    filled = base.copy()
+    filled[True] = base[True].fillna(base[False] * ratio)
+    filled[False] = base[False].fillna(base[True] / np.where(ratio > 0, ratio, np.nan))
+    lookup = filled.stack(future_stack=True).rename("_base")
+    lookup.index = lookup.index.set_names([*keys, "is_weekend"])
+    b = df.join(lookup, on=[*keys, "is_weekend"])["_base"]
     return df["total"] / b.where(b > 0)

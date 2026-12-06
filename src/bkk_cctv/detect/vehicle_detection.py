@@ -37,7 +37,7 @@ import pandas as pd
 
 from bkk_cctv.config import ROOT, load_config, resolve
 from bkk_cctv.detect.occupancy import box_occupancy
-from bkk_cctv.schemas import DETECTIONS, VEHICLE_COLS, check_columns
+from bkk_cctv.schemas import DETECTIONS, TZ, VEHICLE_COLS, check_columns
 
 PARTS_DIR = "detections_parts"           # under paths.interim
 # parts must agree on these to be merged (a change in config.yaml redoes every camera)
@@ -211,7 +211,7 @@ def run_cameras(cfg: dict, cameras: list[str], images: pd.DataFrame) -> None:
         _atomic_write(parts / f"{cam}.parquet", lambda f, d=df: d.to_parquet(f, index=False))
         secs = time.time() - t0
         meta = {**base, "camera_id": cam, "n_images": len(df), "seconds": round(secs, 1),
-                "finished_at": pd.Timestamp.now(tz="Asia/Bangkok").isoformat()}
+                "finished_at": pd.Timestamp.now(tz=TZ).isoformat()}
         _atomic_write(parts / f"{cam}.json",
                       lambda f, m=meta: Path(f).write_text(json.dumps(m, indent=1)))
         done_imgs += len(df)
@@ -260,10 +260,10 @@ def merge_parts(cfg: dict, images: pd.DataFrame) -> pd.DataFrame:
     out = cfg["paths"]["processed"] / "detections.parquet"
     df = df.sort_values(["camera_id", "captured_at"], ignore_index=True)
     df.to_parquet(out, index=False)
-    meta = {**json.loads(next(iter(settings))), "git_commits": commits,
+    meta = {**used, "git_commits": commits,
             "machines": sorted({m.get("machine", "?") for c, m in metas.items() if c in expected}),
             "n_images": len(df), "n_cameras": len(expected),
-            "merged_at": pd.Timestamp.now(tz="Asia/Bangkok").isoformat()}
+            "merged_at": pd.Timestamp.now(tz=TZ).isoformat()}
     out.with_suffix(".json").write_text(json.dumps(meta, indent=1))
     print(f"Merged {len(expected)} cameras, {len(df):,} images -> {out}")
     return df

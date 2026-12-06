@@ -21,7 +21,7 @@ clean:
 
 detect:
   # Chosen 2026-12-04 on a 30-image hand-counted set (day + rush hour): motorcycle
-  # recall 0.83, precision 0.79 (yolov8n 640 / 0.25 had recall 0.04). See detect/README.md.
+  # recall 0.83, precision 0.79 (yolov8n 640 / 0.25 had recall 0.04). See docs/METHODS.md.
   model: yolo26s.pt
   conf: 0.15
   imgsz: 640

@@ -22,7 +22,7 @@ import pandas as pd
 
 from bkk_cctv.config import ROOT, load_config
 from bkk_cctv.log import get_logger
-from bkk_cctv.schemas import PREP_FLAG_COLS, PREP_FLAGS, check_columns
+from bkk_cctv.schemas import PREP_FLAG_COLS, PREP_FLAGS, TZ, VEHICLE_COLS, check_columns
 
 log = get_logger("data_prep")
 
@@ -32,9 +32,7 @@ MIN_IMAGES_PER_HOUR = 4                 # of 6 expected (one image per 10 min)
 MIN_CAMERA_USABLE = 0.90
 OUTLIER_Z = 8.0
 GAP_MIN = 20                            # a within-day gap longer than this is a real gap
-TZ = "Asia/Bangkok"
 SHORT_DAY_SHARE = 0.5                   # camera-day with < half the median in_analysis images
-FLAG_COLS = PREP_FLAG_COLS
 REMOVAL_ORDER = [("unreadable", "~readable"), ("too_dark", "too_dark"),
                  ("too_blurry", "too_blurry"), ("frozen", "is_duplicate")]
 ACCENT, GREY, LIGHT = "#2563eb", "#9ca3af", "#dbeafe"
@@ -91,7 +89,7 @@ def build_flags(quality: pd.DataFrame, detections: pd.DataFrame) -> pd.DataFrame
     df["camera_low_quality"] = df["camera_id"].map(rate).lt(MIN_CAMERA_USABLE)
     df["count_outlier"] = robust_z(df["total"].astype(float), df["camera_id"]).gt(OUTLIER_Z)
     df["in_analysis"] = ~df["is_night"] & df["hour_complete"]
-    df[FLAG_COLS] = df[FLAG_COLS].astype(bool)
+    df[PREP_FLAG_COLS] = df[PREP_FLAG_COLS].astype(bool)
     return df[PREP_FLAGS]
 
 
@@ -329,9 +327,8 @@ def md_table(df: pd.DataFrame) -> str:
 
 def write_summary(path, f, flags, cov_cam, cov_hour, outages, detections, gaps,
                   short_days) -> None:
-    veh = ["car", "motorcycle", "bus", "truck"]
     day = detections[~night_mask(detections["captured_at"])]
-    moto = day["motorcycle"].sum() / day[veh].sum().sum()
+    moto = day["motorcycle"].sum() / day[VEHICLE_COLS].sum().sum()
     low = cov_cam[cov_cam["usable_rate"] < MIN_CAMERA_USABLE]
     hit = in_outage(gaps, outages)
     other = gaps[~hit]

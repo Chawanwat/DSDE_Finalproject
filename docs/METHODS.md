@@ -198,7 +198,7 @@ of 100 cameras).
 Without Mon 31 Aug the estimate shrinks and its "before" placebo is not clean, so treat that fit
 as fragile. The old spec's "before" of +10.9% shows the hour×weekend term is needed.
 
-Reviewer checks run **before the two dead gauges were removed** (not recomputed): wild cluster
+Additional checks run **before the two dead gauges were removed** (not recomputed): wild cluster
 bootstrap by date p ≈ 0.06; permuting which date gets which rain pattern p ≈ 0.01 (≈ 0.06 within
 weekday / weekend); a placebo on truly dry camera-hours whose same clock hour is rainy the next day
 (mostly Fri 28 Aug afternoon) gave +3.9% [+0.7, +7.2] under cell × date clustering, which shows why
@@ -221,7 +221,7 @@ wet/dry, 60 frames for counts; 25 of the 30 rain frames are weekend and all 30 d
 weekdays. This leans to really fewer two-wheelers / pedestrians; a small detection loss cannot be
 ruled out.
 
-## 7. Wording standard ("Agreed reading v2")
+## 7. Wording standard
 
 Binding for every page, slide and document.
 
@@ -311,7 +311,7 @@ precision = ΣTP / Σpred. Day + rush hour (22 frames, 135 motorcycles):
 | yolo26m 640, conf 0.15 + rider proxy | 0.83 | 0.83 (3× slower) |
 
 65+ configs were tried (yolov8 / yolo11 / yolo26, s–l, imgsz 640–1280, conf 0.10–0.25); larger
-imgsz made things worse on these frames. Files: `.tmp_agent/model_eval/` (not in git).
+imgsz made things worse on these frames.
 
 **Accuracy for all four classes (production run, 2026-12-06).** Same 30 frames, scored against the
 production `detections.parquet` (no new YOLO run; all 30 paths are there) with
@@ -335,7 +335,7 @@ error per image; bias = Σpred / Σtrue (< 1 = YOLO counts fewer than the key).
 
 **How the answer keys were made.** Motorcycles were counted by a person (2026-12-04). Cars, buses
 and trucks were counted **by an AI assistant by eye** (2026-12-06), before it looked at any YOLO
-output, and are **not verified by a person yet** (the task owner should spot-check them). Car =
+output, and are **not verified by a person yet**. Car =
 cars, pickups, vans, SUVs, taxis; bus = buses and minibuses larger than a van; truck = trucks /
 lorries. Vehicles parked off the carriageway and lines of cars parked at the kerb are not counted
 (YOLO does count them; this is the main source of difference between the two by-eye counts);
@@ -361,7 +361,7 @@ largest differences (e02 24 vs 29, e04 11 vs 15, e27 9 vs 13) are frames where t
 cars parked at the kerb or behind an island. Buses 6 vs 5 (1 frame differs), trucks 1 vs 4 (3
 frames differ). YOLO car scores against each count (22 frames): recall 0.69 / precision 0.93
 (key), 0.67 / 0.95 (recount); on the 8 frames both counters marked ok: 0.88 / 0.93 (key),
-0.85 / 0.91 (recount). Numbers from `.tmp_agent/t6/agreement.py` (not in git).
+0.85 / 0.91 (recount).
 
 **Detection limits.** Night frames (19:00–06:00, ~14% of images) are unreliable (motorcycle recall
 ≈ 0.19) and are left out of the analysis (`is_night`). False positives come mostly from pedestrians

@@ -8,8 +8,7 @@
 | Team | Small team (≤ 6 students) |
 
 Setup and run order: [README.md](../README.md). Methods, results and wording:
-[METHODS.md](METHODS.md). Columns: [data_dictionary.md](data_dictionary.md). Team status:
-[project.md](../project.md).
+[METHODS.md](METHODS.md). Columns: [data_dictionary.md](data_dictionary.md).
 
 ## 1. Overview and design decisions
 
@@ -62,7 +61,6 @@ not deployment infrastructure.
 ```
 DSDE_Finalproject/
 ├── README.md                    setup, run order, troubleshooting
-├── project.md                   team status (Thai)
 ├── pyproject.toml               package metadata + pytest / ruff config
 ├── requirements.txt             all dependencies (ends with -e .)
 ├── .env.example                 template for local overrides
@@ -181,31 +179,13 @@ external drive) and `HOST_NAME` (machine name in detection parts). No source nee
 - **Schema change:** update `src/bkk_cctv/schemas.py` and `docs/data_dictionary.md` in the same
   commit.
 
-### Workflow
+### Sharing data
 
-1. Pick a stage and create a branch: `git switch -c feat/<topic>`.
-2. Explore in a notebook with real input files from `data/`.
-3. Move working code into `src/bkk_cctv/<stage>/`: one entry function and a `__main__` block.
-4. If the output table changes, update `schemas.py` and `docs/data_dictionary.md` together.
-5. Add a unit test with a tiny input where practical.
-6. Before pushing: `ruff check src tests dashboard && pytest`.
-7. Open a PR; CI must pass and one teammate reviews before merging to `main`.
-
-**Sharing data.** Processed tables are not in git. Detection runs once (split by camera across
+Processed tables are not in git. Detection runs once (split by camera across
 machines if needed, section 4.3); one person merges the parts, then uploads
 `data/processed/*.parquet`, `data/interim/quality.parquet` and `data/external/*.parquet` to a
 shared Drive folder. Others download them into the same paths. All tables store paths relative to
 the project root, so files move freely between Colab, Docker and a local install.
-
-**Suggested ownership (6 members).**
-
-| Area | Folders |
-|---|---|
-| Ingest + cleaning | `ingest/`, `clean/`, `config/` |
-| Vehicle detection | `detect/`, `models/` |
-| Scraping (2 people) | `scrape/`, `data/external/`, `data/reference/` |
-| Analysis + insights | `analysis/`, `notebooks/`, `reports/figures/` |
-| Dashboard + pipeline | `dashboard/`, `pipeline/`, `.github/` |
 
 ## 4. Stages
 
@@ -714,7 +694,7 @@ assert s["location_en"].notna().all() and not s["location_en"].eq("connect BMAcc
 order group): **PNG, 1920 px wide** (16:9 slides; height as needed), white background, the
 dashboard's accent `#2563eb`, English titles and axis labels with units, and next to each chart a
 `.csv` of the plotted numbers (so it can be redrawn). Slide wording follows
-[METHODS.md §7](METHODS.md#7-wording-standard-agreed-reading-v2).
+[METHODS.md §7](METHODS.md#7-wording-standard).
 
 | File | From | Shows |
 |---|---|---|
@@ -746,8 +726,7 @@ Other report files: `reports/data_prep/` (section 4.5), `reports/yolo_eval/` (`a
 
 Done check: every slide figure is a 1920-px-wide PNG
 (`python -c "from PIL import Image; import glob; print({f: Image.open(f).width for f in glob.glob('reports/figures/*.png')})"`);
-no screenshot shows the "Mock data" badge; slides PDF exported, video uploaded, links in
-`README.md`.
+no screenshot shows the "Mock data" badge.
 
 ### 4.10 Reference data
 
@@ -759,20 +738,3 @@ Small lookups that rarely change, committed in `data/reference/`:
 - `camera_roads.csv`: made by `osm_roads` (section 4.4); one row per point along the road a
   camera watches, key (`camera_id`, `part`, `seq`); read `camera_id` as str. Columns:
   [data_dictionary.md](data_dictionary.md#camera_roads-camera_roadscsv).
-
-## 5. Architecture review
-
-**Strengths.** Clear mapping to the grading components (DE, DS, BI, insights, scraping), which
-also makes the component diagram for the video easy to draw. Parallel work with few merge
-conflicts: each member owns a folder. Every stage can be re-run and tested on its own; schema
-checks catch breakage early. Light enough to finish before the deadline, with no infrastructure to
-maintain.
-
-| Weakness | Impact | Mitigation |
-|---|---|---|
-| Processed data is not versioned | teammates may analyse different pipeline versions | share Parquet via one Drive folder; note the commit hash in the folder name; DVC only if this becomes painful |
-| YOLO over 61k images is slow on laptops | detection is the bottleneck | ~1.9 h on a Mac M4 CPU; per-camera parts (resume), `--shard` across machines, `--merge` (section 4.3) |
-| Full re-run on every pipeline execution | wasted time when only new images arrive | detection resumes per camera; image-level increments are not supported; do not run the full pipeline after the merge |
-| File-name parsing relies on `…_<YYYYMMDD>_<HHMMSS>.jpg` | a new naming scheme breaks `captured_at` | unparseable files dropped with a warning; unit test |
-| CI skips the heavy stages | detection code is not exercised by CI | acceptable for a course project; test detection by hand on a small sample (`--limit`) |
-| Prefect adds a dependency | one more tool | stage functions do not depend on it; the flow could be a plain script |

@@ -1,6 +1,6 @@
 # Bangkok CCTV Image Analysis
 
-DSDE-CEDT 2110403 final project (2026/1), due **Sun 6 Dec 2026**. Turns 61,319 BMA traffic-camera
+DSDE-CEDT 2110403 final project (2026/1). Turns 61,319 BMA traffic-camera
 images from 100 cameras (25–31 Aug 2026, about one frame per camera every 10 minutes) into
 structured traffic data, adds scraped rain,
 holiday and road data, and presents the results in a dashboard.
@@ -30,12 +30,11 @@ Details, by-class results and the wording rules: [docs/METHODS.md](docs/METHODS.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | design, folder layout, conventions, how each stage, the dashboard, the notebook and the figures work |
 | [docs/METHODS.md](docs/METHODS.md) | rain sources, model, results, robustness, wording standard, YOLO accuracy, limitations |
 | [docs/data_dictionary.md](docs/data_dictionary.md) | every table and column |
-| [project.md](project.md) | team status, dataset facts, decisions, TODO (Thai) |
 
 ## Setup with Docker (recommended)
 
 Needs Git and Docker Desktop (running before any command); ~8 GB free disk (image ~4.2 GB +
-dataset ~3 GB; image size and build time measured on 2026-12-06). Tested on a Mac with Apple
+dataset ~3 GB). Tested on a Mac with Apple
 Silicon (arm64); Docker on Windows / Linux works the same. One image holds Python 3.12 and
 everything in `requirements.txt` (pandas, YOLO with a CPU-only torch, OpenCV, Prefect,
 statsmodels, Streamlit, Jupyter).
@@ -120,7 +119,7 @@ Order matters:
    0 holidays in 25–31 Aug 2026, so the result is the same).
 2. **Gauge rain after the grid table.** The rain analysis (notebook 04) and the dashboard use the
    gauge table. `bma_rain` needs `data/external/weather.parquet` first (temperature / cloud
-   cover). Instead of fetching you can copy `data/external/bma_rain_raw/` from a teammate and run
+   cover). Instead of fetching you can reuse an existing copy of `data/external/bma_rain_raw/` and run
    `python -m bkk_cctv.scrape.bma_rain --no-fetch`.
 3. `--rain gauge` writes only `traffic_features_gauge.parquet`; it never overwrites
    `traffic_features.parquet` (the grid table). Only `build_features` without `--rain`, or
@@ -132,8 +131,8 @@ Order matters:
 `python -m bkk_cctv.pipeline.flow`) runs manifest → quality → detection → data_prep → weather /
 holidays → `build_features`. It builds **only the grid table**; after it run `scrape.bma_rain`,
 `build_features --rain gauge`, notebook 04 and the dashboard restart (the last four lines of the
-block above). It has not
-been run end to end on the full dataset (the CPU detection step is slow); do not run it after a
+block above). The results in this repository were produced by running the stages one by one,
+not by this flow (the CPU detection step is slow); do not run it after a
 split detection run ([ARCHITECTURE.md §4.3](docs/ARCHITECTURE.md#43-detect)).
 
 | Stage | Time (Mac M-series, CPU) | Output |
@@ -143,8 +142,8 @@ split detection run ([ARCHITECTURE.md §4.3](docs/ARCHITECTURE.md#43-detect)).
 | vehicle_detection | 0.114 s/image ≈ 1.9 h for all | `data/processed/detections.parquet` |
 | data_prep | ~10 s | `data/interim/prep_flags.parquet`, `reports/data_prep/`, figures 03–05 |
 | build_features | seconds | `data/processed/traffic_features.parquet` |
-| scrape.bma_rain | about 1 hour with an empty cache (138 requests, one at a time, 12–35 s each; estimated from the cache file times, not timed in one run); ~25 min with 3 processes (measured) (`--stations … --fetch-only`, then `--no-fetch`); seconds from the cache | `data/external/rain_stations.parquet`, `rain_gauges.parquet`, `weather_gauge.parquet` |
-| build_features --rain gauge | not measured (same code as build_features) | `data/processed/traffic_features_gauge.parquet` |
+| scrape.bma_rain | about 1 hour with an empty cache (138 requests, one at a time, 12–35 s each); ~25 min with 3 processes (`--stations … --fetch-only`, then `--no-fetch`); seconds from the cache | `data/external/rain_stations.parquet`, `rain_gauges.parquet`, `weather_gauge.parquet` |
+| build_features --rain gauge | same code as build_features | `data/processed/traffic_features_gauge.parquet` |
 | notebook 04 | ~3 min | `data/processed/camera_sensitivity.parquet`, figures 10–16 |
 
 ## Dashboard

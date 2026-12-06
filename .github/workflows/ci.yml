@@ -11,6 +11,7 @@ jobs:
       # Light install: .github/requirements-ci.in lists what the tests import (no torch / YOLO /
       # OpenCV); requirements-ci.txt locks every version with hashes. Wheels only, so no package
       # setup script runs. The project is not installed: pytest reads src/ (pyproject.toml).
-      - run: pip install --only-binary :all: --require-hashes -r .github/requirements-ci.txt
+      # quoted: the ':all: ' inside the command is not valid in an unquoted YAML value
+      - run: "pip install --only-binary :all: --require-hashes -r .github/requirements-ci.txt"
       - run: ruff check src tests dashboard
       - run: pytest

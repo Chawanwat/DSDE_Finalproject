@@ -718,7 +718,8 @@ dashboard's accent `#2563eb`, English titles and axis labels with units, and nex
 
 | File | From | Shows |
 |---|---|---|
-| `01_architecture.png`, `02_data_overview.png` | presentation (not made yet) | pipeline diagram; camera map and image counts |
+| `01_architecture.png` | `python reports/figures/01_architecture.py` (matplotlib only, no data files; texts and numbers are typed in the script, update them there) | how the components connect: 5 pipeline stages, 4 scraped sources, rain analysis, dashboard, headline result; no CSV (a diagram, not a chart) |
+| `02_data_overview.png` | presentation (not made yet) | camera map and image counts |
 | `03_data_funnel.png` | `data_prep` | raw → analysis set |
 | `04_coverage_heatmap.png` | `data_prep` | usable images per camera-hour |
 | `05_hourly_profile.png` | `data_prep` | vehicles and brightness by time of day (not figure 11) |

@@ -190,7 +190,8 @@ config/config.yaml   paths, quality thresholds, YOLO settings
 data/                raw → interim → processed, external/ (not in git); reference/ (in git)
 src/bkk_cctv/        ingest/ clean/ detect/ pipeline/  Component 1: data engineering
                      scrape/                           required task: additional data
-                     analysis/                         Component 2: data science
+                     analysis/                         data prep + features (Component 1),
+                                                       rain model (Component 2: data science)
 dashboard/           Component 3: BI dashboard (Streamlit)
 notebooks/           04_rain_sensitivity.ipynb, Component 4: insights
 reports/             figures, YOLO accuracy, data-prep report, slides

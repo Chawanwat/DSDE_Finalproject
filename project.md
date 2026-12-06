@@ -71,7 +71,8 @@
 - `schemas.py` + `docs/data_dictionary.md` แก้ได้คนเดียว ถ้าใครต้องเพิ่มคอลัมน์ให้แจ้งก่อน และแก้สองไฟล์ใน commit เดียวกัน
 
 ## 6. TODO / Deliverables
-- [ ] Architecture diagram (`reports/figures/01_architecture.png`) และ `02_data_overview.png`
+- [x] Architecture diagram (`reports/figures/01_architecture.png`, สร้างจาก `01_architecture.py`, 2026-12-06)
+- [ ] `02_data_overview.png` (แผนที่กล้องและจำนวนภาพ)
 - [ ] Slides PDF (`reports/slides/<team>_slides.pdf`, 16:9) ใช้ถ้อยคำตาม METHODS §7
 - [ ] วิดีโอ 15 นาที (YouTube unlisted)
 - [ ] Drive folder (anyone-with-link) และโพสต์ Discord `#project-showroom`

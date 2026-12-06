@@ -30,7 +30,9 @@ Details, by-class results and the wording rules: [docs/METHODS.md](docs/METHODS.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | design, folder layout, conventions, how each stage, the dashboard, the notebook and the figures work |
 | [docs/METHODS.md](docs/METHODS.md) | rain sources, model, results, robustness, wording standard, YOLO accuracy, limitations |
 | [docs/data_dictionary.md](docs/data_dictionary.md) | every table and column |
-| [Project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) | slides (PDF), video, processed data |
+| [Video (YouTube)](https://youtu.be/75lKcLkEmmE) | 15-minute presentation with demo |
+| [Slides (Canva)](https://canva.link/lmzrrrwpj7zk7qs) | presentation slides |
+| [Project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) | slides PDF, source code zip, processed data (zip in 5 parts) |
 
 ## Setup with Docker (recommended)
 
@@ -93,8 +95,10 @@ the locked versions in `.github/requirements-ci.txt`.)
 ## Use the processed data (skip the pipeline)
 
 The tables in `data/` are not in git, so a fresh clone opens the dashboard on "No data yet". To
-see the real results without re-running detection (~1.9 h on CPU), put the processed files from
-the [project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) at the same paths (~41 MB):
+see the real results without re-running detection (~1.9 h on CPU), download the five parts
+`DSDE_Finalproject_data.zip.part-aa` … `part-ae` (~27 MB in total) from the
+[project Drive folder](https://drive.google.com/drive/folders/1UGIKXkDi1fDjrPiLFT1Yqvqf-luKhw-4) into the project root, join them and extract. It fills these
+paths:
 
 ```
 data/interim/quality.parquet
@@ -102,6 +106,12 @@ data/processed/        detections.parquet, detections.json, traffic_features.par
                        traffic_features_gauge.parquet, camera_sensitivity.parquet
 data/external/         weather.parquet, weather_gauge.parquet, rain_gauges.parquet,
                        rain_stations.parquet, holidays.parquet, osm_roads.json, bma_rain_raw/
+```
+
+```bash
+# run inside DSDE_Finalproject/ (Windows: copy /b DSDE_Finalproject_data.zip.part-a* DSDE_Finalproject_data.zip)
+cat DSDE_Finalproject_data.zip.part-a* > DSDE_Finalproject_data.zip
+unzip DSDE_Finalproject_data.zip
 ```
 
 Then restart the dashboard:

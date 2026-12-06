@@ -200,7 +200,7 @@ tests/               unit tests
 
 ## Limitations
 
-- **One week only.** 7 days (25–31 Aug 2026), 100 cameras, daylight hours 06:00–18:59.
+- **One week only.** 7 days (25–31 Aug 2026), 100 cameras, 06:00–19:00.
 - **Few rain events.** Almost all gauge rain fell in three storm afternoons (Sat 29, Sun 30,
   Mon 31 Aug), so the estimate is descriptive for this week and these cameras, not a general or
   causal claim; without Mon 31 Aug it is fragile. Numbers:

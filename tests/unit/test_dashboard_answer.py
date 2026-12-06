@@ -29,6 +29,7 @@ GAUGE = {"source": "gauge", "median_km": 0.86, "max_km": 2.86, "n_gauges": 33}
 DROP = (-9.8, -16.5, -2.6, 0.017)
 STORMS = {"days": [pd.Timestamp("2026-08-29"), pd.Timestamp("2026-08-30"),
                    pd.Timestamp("2026-08-31")], "share": 0.97, "n_rain_dates": 5, "n_dates": 7,
+          "first": pd.Timestamp("2026-08-25"), "last": pd.Timestamp("2026-08-31"),
           "lo": 13, "hi": 18, "afternoon": True, "wet_share": 0.71}
 
 
@@ -127,6 +128,17 @@ def test_limits_and_source_lines(answer):
     assert "not causal" not in text
 
 
+def test_scope_sentence_names_the_week_and_the_storm_days(answer):
+    text = answer.scope_sentence(STORMS)
+    assert text.startswith("**In this dataset only:** one week (25–31 Aug 2026), with 97% of ")
+    assert "three storm afternoons (Sat 29, Sun 30 and Mon 31 Aug)" in text
+    assert answer.scope_sentence(None) is None  # no rain: nothing to say
+    other = {**STORMS, "days": STORMS["days"][:1], "share": 0.6, "n_dates": 10,
+             "afternoon": False, "last": pd.Timestamp("2026-09-03")}
+    assert "10 days (25 Aug – 3 Sep 2026), with 60% of the rainy camera-hours on one storm day " \
+           "(Sat 29 Aug)" in answer.scope_sentence(other)
+
+
 def test_storms_from_features(answer):
     hours = ["2026-08-29 14:00", "2026-08-29 14:20", "2026-08-30 15:00", "2026-08-31 09:00",
              "2026-08-29 14:10"]
@@ -136,6 +148,7 @@ def test_storms_from_features(answer):
         "rain_phase": ["during", "during", "during", "dry", "dry"]})
     st_ = answer.storms(f)
     assert st_["n_rain_dates"] == 2 and st_["n_dates"] == 3 and st_["afternoon"]
+    assert (st_["first"], st_["last"]) == (pd.Timestamp("2026-08-29"), pd.Timestamp("2026-08-31"))
     assert st_["wet_share"] == pytest.approx((0.5 + 1.0) / 2)  # 29 Aug 14h: 1 of 2 wet
     assert answer.storms(f.assign(rain_phase="dry")) is None
 

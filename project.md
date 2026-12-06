@@ -62,7 +62,7 @@
 - **วันหยุด:** `holidays.parquet` มี 0 แถว (`is_holiday` = False ทุกแถว) จึงใช้ `is_weekend` อย่างเดียว
   (ยังนับเป็นแหล่งข้อมูลภายนอก); ต้องมีไฟล์นี้ก่อนรัน `build_features`
 - **Traffy Fondue / flood hotspots ตัดออก** (2026-12-04) ใช้ OpenStreetMap เป็นแหล่งที่ 3 แทน ไม่ต้องทำ
-  `source3.py`; ใส่เป็นงานต่อในอนาคต · หมายเหตุถ้าจะกลับมาใช้: `publicapi.traffy.in.th/share/teamchadchart/search`
+  `source3.py` · หมายเหตุถ้าจะกลับมาใช้: `publicapi.traffy.in.th/share/teamchadchart/search`
   filter ตามวันที่ได้ (25–31 ส.ค. มี 7,329 เรื่อง) แต่ filter ตามประเภทไม่ได้ ต้องกรองจาก `description`
   (คำว่า "น้ำท่วม" ~2.5%)
 - **Wet-road classifier (ไอเดียจากคำเตือนของอาจารย์เรื่องถนนเปียกสะท้อนแสง) ไม่ได้ทำ**; ใช้การตรวจภาพด้วยตาแทน

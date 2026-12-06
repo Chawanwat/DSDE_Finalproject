@@ -385,5 +385,4 @@ on cars too. YOLO under-counts dense queues.
    looks, not speed or delay.
 7. With 100 per-camera tests, read significance only from `q_value`.
 
-Descriptive for this week and these 100 cameras; not causal and not citywide. Future work:
-[README.md](../README.md#limitations-and-future-work).
+Descriptive for this week and these 100 cameras; not causal and not citywide.

@@ -67,6 +67,8 @@ with st.container(border=True):
             st.markdown(answer.headline_sentence(during, rain))
             if line := answer.worse_sentence(by_class, during):
                 st.markdown(line)
+            if line := answer.scope_sentence(storms):
+                st.markdown(line)
         with right:
             label("Change vs dry hours",
                   "Model estimate per rain phase with its 95% CI (each day = one group). "

@@ -81,7 +81,8 @@ def storms(features: pd.DataFrame) -> dict | None:
     """When the 'during' camera-hours fall. None when there is no rain.
 
     days: dates holding >= 10% of the rainy camera-hours (the storm days); share: their part
-    of all rainy camera-hours; n_rain_dates / n_dates; lo / hi: 10th-90th percentile hour;
+    of all rainy camera-hours; n_rain_dates / n_dates; first / last: the first and last date
+    in the data; lo / hi: 10th-90th percentile hour;
     afternoon: median rainy hour >= 12; wet_share: for a rainy camera-hour, the mean share
     of cameras rainy in the same date and hour (how few dry cameras remain to compare with).
     """
@@ -94,9 +95,10 @@ def storms(features: pd.DataFrame) -> dict | None:
     hour = wet["_h"].dt.hour
     lo, hi = (int(v) for v in hour.quantile([0.1, 0.9]))
     same_hour = ch.groupby("_h")["_wet"].mean()
+    dates = ch["_h"].dt.tz_localize(None).dt.normalize()
     return {"days": list(days.index), "share": float(days.sum() / by_day.sum()),
-            "n_rain_dates": int(len(by_day)),
-            "n_dates": int(ch["_h"].dt.tz_localize(None).dt.normalize().nunique()),
+            "n_rain_dates": int(len(by_day)), "n_dates": int(dates.nunique()),
+            "first": dates.min(), "last": dates.max(),
             "lo": lo, "hi": hi + 1, "afternoon": bool(hour.median() >= 12),
             "wet_share": float(wet["_h"].map(same_hour).mean())}
 
@@ -149,6 +151,26 @@ def limits_line(st_: dict | None, rain: dict) -> str:
     else:
         tail = rain_source_line(rain)
     return f"{head} {tail}"
+
+
+def _date_span(first, last) -> str:
+    """'25–31 Aug 2026', or '28 Aug – 3 Sep 2026' across months."""
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%b %Y}"
+    return f"{first.day} {first:%b} – {last.day} {last:%b %Y}"
+
+
+def scope_sentence(st_: dict | None) -> str | None:
+    """Visible reminder that the answer is about this dataset: which week, when it rained."""
+    if st_ is None:
+        return None
+    k = len(st_["days"])
+    when = ("afternoon" if st_["afternoon"] else "day") + ("s" if k > 1 else "")
+    span = "one week" if st_["n_dates"] == 7 else f"{st_['n_dates']} days"
+    return (f"**In this dataset only:** {span} ({_date_span(st_['first'], st_['last'])}), with "
+            f"{st_['share']:.0%} of the rainy camera-hours on {_NUMBER.get(k, k)} storm {when} "
+            f"({_day_list(st_['days'])}). It describes this week, not rain in Bangkok in "
+            "general.")
 
 
 def rain_hours_text(st_: dict | None) -> str:

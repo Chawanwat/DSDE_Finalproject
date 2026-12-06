@@ -198,7 +198,7 @@ docs/                ARCHITECTURE.md, METHODS.md, data_dictionary.md
 tests/               unit tests
 ```
 
-## Limitations and future work
+## Limitations
 
 - **One week only.** 7 days (25–31 Aug 2026), 100 cameras, daylight hours 06:00–18:59.
 - **Few rain events.** Almost all gauge rain fell in three storm afternoons (Sat 29, Sun 30,
@@ -209,9 +209,6 @@ tests/               unit tests
   images; whether traffic moves more slowly in rain cannot be read from them.
 - **Counts are approximate.** YOLO under-counts dense queues and is unreliable at night (night is
   excluded).
-- **Future work.** More weeks of images covering several rainy weekdays (not mainly a weekend);
-  speed or travel-time data (e.g. probe or loop-detector data) to measure congestion directly;
-  flood reports (Traffy Fondue) as a further source.
 
 ## Data credits
 

@@ -551,7 +551,8 @@ Streamlit app, 3 pages, at http://localhost:8501. Code edits: `docker compose re
   `core/answer.py` from the model tables (p < 0.05 with a usable CI = "clear"); nothing is
   hard-coded. Overview answer box: verdict, three numbers (`answer.tiles`: all vehicles,
   motorcycle class, cars), the headline sentence and the "fewer vehicles counted does not mean
-  traffic is better" paragraph (`answer.worse_sentence`, only for a clear drop); the class line,
+  traffic is better" paragraph (`answer.worse_sentence`, only for a clear drop) and the "In this
+  dataset only" line (`answer.scope_sentence`: the week and the storm days); the class line,
   the date × hour comparison and the class chart are folded under "By vehicle class and same-hour
   comparison"; caveat, limits and rain source are behind the chart's (i) button. The method
   sentence ("each camera is compared with itself…"), the cell × date interval and the before-rain
@@ -774,15 +775,3 @@ maintain.
 | File-name parsing relies on `…_<YYYYMMDD>_<HHMMSS>.jpg` | a new naming scheme breaks `captured_at` | unparseable files dropped with a warning; unit test |
 | CI skips the heavy stages | detection code is not exercised by CI | acceptable for a course project; test detection by hand on a small sample (`--limit`) |
 | Prefect adds a dependency | one more tool | stage functions do not depend on it; the flow could be a plain script |
-
-**Future scalability.**
-- New data source: add `scrape/<source>.py` + `data/external/<source>.parquet` + a join in
-  `analysis/build_features.py`; no other folder changes.
-- New model (e.g. congestion classifier, forecasting): add `analysis/<model_name>.py`; weights in
-  `models/`.
-- Live / scheduled data: Prefect can schedule `pipeline/flow.py`; make ingest and detection
-  incremental first.
-- Larger data: Parquet files can be queried out of memory by a query engine (none is installed)
-  without changing the folder structure.
-- Public dashboard: Streamlit Community Cloud reads `requirements.txt` directly; add
-  `deployment/` only for a Docker-based host.

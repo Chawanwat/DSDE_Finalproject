@@ -34,9 +34,8 @@ Details, by-class results and the wording rules: [docs/METHODS.md](docs/METHODS.
 
 ## Setup with Docker (recommended)
 
-Needs Git and Docker Desktop (running before any command); ~10 GB free disk (image ~6 GB +
-dataset ~3 GB; image size and build time were measured before unused packages and Chromium
-were removed on 2026-12-06, the trimmed image has not been timed). Tested on a Mac with Apple
+Needs Git and Docker Desktop (running before any command); ~8 GB free disk (image ~4.2 GB +
+dataset ~3 GB; image size and build time measured on 2026-12-06). Tested on a Mac with Apple
 Silicon (arm64); Docker on Windows / Linux works the same. One image holds Python 3.12 and
 everything in `requirements.txt` (pandas, YOLO with a CPU-only torch, OpenCV, Prefect,
 statsmodels, Streamlit, Jupyter).
@@ -45,7 +44,7 @@ statsmodels, Streamlit, Jupyter).
 git clone https://github.com/Chawanwat/DSDE_Finalproject.git
 cd DSDE_Finalproject
 cp .env.example .env                       # optional overrides (RAW_IMAGES_DIR); never commit .env
-docker compose build                       # first time ~10 min
+docker compose build                       # first time ~3 min on a fast connection
 docker compose up -d                       # dashboard + Jupyter
 docker compose --profile data up dataset   # download + extract the dataset (once)
 docker compose run --rm app pytest         # all tests must pass

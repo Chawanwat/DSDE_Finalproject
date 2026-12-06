@@ -68,6 +68,7 @@ DSDE_Finalproject/
 ├── .env.example                 template for local overrides
 ├── Dockerfile, docker-compose.yml, .dockerignore, .gitignore, LICENSE
 ├── .github/workflows/ci.yml     lint + unit tests on every push / PR
+├── .github/requirements-ci.*    what CI installs: the list (.in) and its hash-locked versions (.txt)
 ├── .streamlit/config.toml       dashboard theme and error settings
 ├── config/config.yaml           paths, quality thresholds, YOLO settings, Drive ids
 ├── data/                        NOT in git except reference/*.csv and .gitkeep
@@ -125,7 +126,8 @@ Data moves one way: raw → interim → processed. Everything in `raw/`, `interi
 and `external/` can be rebuilt by running code; a file that cannot be rebuilt belongs in
 `reference/` or must be documented. CI (`.github/workflows/ci.yml`) runs `ruff` and `pytest`
 with a light install that skips torch / YOLO (it installs the test needs, including scipy,
-statsmodels, streamlit and plotly; list in `ci.yml`), so detection code is not exercised by CI.
+statsmodels, streamlit and plotly; list in `.github/requirements-ci.in`, locked with hashes in
+`requirements-ci.txt`), so detection code is not exercised by CI.
 
 There is no `scripts/` (every stage already runs as `python -m bkk_cctv.<stage>.<module>`), no
 `outputs/` (generated data goes to `data/`, deliverables to `reports/`) and no `deployment/`

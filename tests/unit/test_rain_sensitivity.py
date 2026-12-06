@@ -567,6 +567,15 @@ def test_benjamini_hochberg_preserves_nan_and_order():
     assert q_values.tolist() == pytest.approx([0.04, np.nan, 0.03, 0.04], nan_ok=True)
 
 
+def test_benjamini_hochberg_never_returns_q_below_p():
+    # 0.7 * 3 / 3 and 0.95 * 6 / 6 round to just below the input in floating point
+    for p_values in ([0.1, 0.2, 0.7], [0.1, 0.2, 0.3, 0.4, 0.5, 0.95]):
+        series = pd.Series(p_values)
+        q_values = benjamini_hochberg(series)
+        assert (q_values >= series).all()
+        assert q_values.iloc[-1] == series.iloc[-1]
+
+
 def test_benjamini_hochberg_rejects_invalid_p_values():
     with pytest.raises(ValueError, match="between 0 and 1"):
         benjamini_hochberg(pd.Series([0.2, 1.1]))

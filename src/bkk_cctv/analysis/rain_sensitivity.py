@@ -362,7 +362,9 @@ def benjamini_hochberg(p_values: pd.Series) -> pd.Series:
         order = np.argsort(values[valid_positions], kind="stable")
         sorted_positions = valid_positions[order]
         ranked = values[sorted_positions]
-        adjusted = ranked * len(ranked) / np.arange(1, len(ranked) + 1)
+        # p * (n / rank), not p * n / rank: the factor is exactly 1.0 for the largest p, so
+        # rounding can never give q < p
+        adjusted = ranked * (len(ranked) / np.arange(1, len(ranked) + 1))
         adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
         q_values[sorted_positions] = np.minimum(adjusted, 1.0)
     return pd.Series(q_values, index=p_values.index, name="q_value")

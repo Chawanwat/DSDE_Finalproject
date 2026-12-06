@@ -87,7 +87,8 @@ Light install without torch / OpenCV, for scraper or test work:
 pip install pandas pyarrow pyyaml python-dotenv requests shapely scipy statsmodels streamlit plotly \
   pytest ruff && pip install -e . --no-deps
 ```
-(The same list as CI, `.github/workflows/ci.yml`: everything the test suite imports.)
+(The same list as CI, `.github/requirements-ci.in`: everything the test suite imports. CI installs
+the locked versions in `.github/requirements-ci.txt`.)
 
 ## Run the pipeline
 
@@ -179,6 +180,7 @@ request (light install, no torch / YOLO).
 | pip cannot install torch / ultralytics | Python 3.13+: use 3.12 |
 | `Premature end of JPEG file` during quality checks | normal: 2 truncated files in the dataset; they still decode and do not stop the pipeline |
 | a container does not see a new package after editing `requirements.txt` | `docker compose build` again |
+| `Permission denied` when a container writes to `data/`, `logs/` or `models/` (Linux host whose user id is not 1000) | the image runs as user `app` (uid 1000), not root: add `--user 0` to `docker compose run`, or `sudo chown -R 1000 data logs models` |
 | the dashboard shows an orange "Mock data" badge or "Provisional" | a real file is missing or fails its column check; see the "Data sources" table at the bottom of Overview |
 
 ## Repository map

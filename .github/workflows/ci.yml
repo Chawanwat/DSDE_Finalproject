@@ -8,11 +8,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Light install only: skip torch/YOLO/OpenCV so CI stays fast. Everything the tests import:
-      # shapely + requests: scrape/osm_roads.py; scipy + statsmodels: analysis/rain_sensitivity.py;
-      # streamlit + plotly: dashboard/core (tests/unit/test_dashboard_*.py, test_camera_names.py)
-      - run: >-
-          pip install pandas pyarrow pyyaml python-dotenv pytest ruff shapely requests
-          scipy statsmodels streamlit plotly && pip install -e . --no-deps
+      # Light install: .github/requirements-ci.in lists what the tests import (no torch / YOLO /
+      # OpenCV); requirements-ci.txt locks every version with hashes. Wheels only, so no package
+      # setup script runs. The project is not installed: pytest reads src/ (pyproject.toml).
+      - run: pip install --only-binary :all: --require-hashes -r .github/requirements-ci.txt
       - run: ruff check src tests dashboard
       - run: pytest

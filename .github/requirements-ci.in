@@ -1,0 +1,16 @@
+# What the CI tests import (light install: no torch / YOLO / OpenCV, so CI stays fast).
+# shapely + requests: scrape/osm_roads.py; scipy + statsmodels: analysis/rain_sensitivity.py;
+# streamlit + plotly: dashboard/core (tests/unit/test_dashboard_*.py, test_camera_names.py).
+# After changing this list, regenerate requirements-ci.txt (command in its first lines).
+pandas
+pyarrow
+pyyaml
+python-dotenv
+pytest
+ruff
+shapely
+requests
+scipy
+statsmodels
+streamlit
+plotly

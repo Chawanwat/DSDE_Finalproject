@@ -31,5 +31,10 @@ RUN grep -v '^-e' requirements.txt > /tmp/requirements.txt \
 COPY . .
 RUN pip install --no-deps -e .
 
+# Run as a normal user, not root. uid 1000 is the first user on most Linux hosts, so files
+# written to the mounted project folder stay yours (Docker Desktop maps any uid).
+RUN useradd --create-home --uid 1000 app && chown -R app:app /app
+USER app
+
 EXPOSE 8501 8888
 CMD ["bash"]
